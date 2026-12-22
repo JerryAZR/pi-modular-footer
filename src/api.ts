@@ -1,0 +1,26 @@
+export {
+  MODULAR_FOOTER_REGISTER_WIDGET,
+  MODULAR_FOOTER_UNREGISTER_WIDGET,
+  MODULAR_FOOTER_UPDATE_WIDGET,
+  MODULAR_FOOTER_WIDTH_CHANGED,
+  MODULAR_FOOTER_FOCUS_CHANGED,
+  MODULAR_FOOTER_INPUT,
+  MODULAR_FOOTER_MOUSE,
+  MODULAR_FOOTER_UNHANDLED_INPUT,
+  MODULAR_FOOTER_UNHANDLED_MOUSE,
+} from "./events.ts";
+
+export type {
+  FooterWidgetKind,
+  FooterWidgetContent,
+  FooterRegisterWidgetEvent,
+  FooterUpdateWidgetEvent,
+  FooterUnregisterWidgetEvent,
+  FooterWidthChangedEvent,
+  FooterFocusChangedEvent,
+  FooterInputEvent,
+  FooterMouseEvent,
+  FooterUnhandledInputEvent,
+  FooterUnhandledMouseEvent,
+  FooterWidgetBox,
+} from "./types.ts";
