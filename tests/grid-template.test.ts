@@ -205,6 +205,37 @@ test("grid reflows equal-width columns on width change while preserving selectio
   await fakePi.emit("session_shutdown", {});
 });
 
+test("grid Down from a full row clamps to the last cell of a partial next row", async () => {
+  const bus = new FakeEvents();
+  const fakePi = makeFakePi(bus);
+  const env = makeCtx();
+
+  const grid = createFooterGridWidget(fakePi.pi, {
+    title: "Tasks",
+    items: ["a", "b", "c", "d", "e"],
+    key: (item) => item,
+    renderItem: (item) => item,
+    minCellWidth: 8,
+    gap: 2,
+  });
+
+  await fakePi.emit("session_start", {}, env.ctx);
+  await renderAfterWidth(env, 40); // 3 columns: row0 a b c; row1 d e
+  env.send(KEYS.altDown);
+  env.send(KEYS.right);
+  env.send(KEYS.right); // select c (column 2, second-last row)
+  assert.equal(grid.getSelected(), "c");
+
+  env.send(KEYS.down);
+  assert.equal(grid.getSelected(), "e"); // clamps to last cell of partial last row
+  const lines = renderedLines(env.render(40));
+  assert.ok(lines.some((line) => line.includes("└─ ") && line.includes("▶ e")));
+
+  env.send(KEYS.down); // last row: no row below, decline
+  assert.equal(grid.getSelected(), "e");
+  await fakePi.emit("session_shutdown", {});
+});
+
 test("vertical list template uses single-column tree layout and Up/Down navigation", async () => {
   const bus = new FakeEvents();
   const fakePi = makeFakePi(bus);

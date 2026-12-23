@@ -203,7 +203,7 @@ Run
 
 - Cells are equal width and reflow columns/rows on `width-changed`; selection is preserved by `key`.
 - Unfocused cells all have blank reserved markers; focused selected cell shows `▶` plus `selectionEmphasis` (default `"bold"`).
-- All four arrows move inside the grid and decline at boundaries for host edge fallthrough; `Space`/`Enter` activate; `Escape` declines to host exit.
+- All four arrows move inside the grid and decline at boundaries for host edge fallthrough; when the next row is partially filled, `Down` moves to that row's last available cell. `Space`/`Enter` activate; `Escape` declines to host exit.
 - Height grows with rows (no scrolling window yet).
 - Title is always useful. If `title` is omitted, the first line is a full-width cap:
 

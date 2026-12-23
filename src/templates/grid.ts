@@ -216,8 +216,10 @@ export function createFooterGridWidget<T>(
         return true;
       }
       if (matchesKey(data, "down")) {
-        if (selectedIndex + cols >= items.length) return false;
-        selectedIndex += cols;
+        const nextRowStart = (Math.floor(selectedIndex / cols) + 1) * cols;
+        if (nextRowStart >= items.length) return false;
+        const nextIndex = Math.min(nextRowStart + (selectedIndex % cols), items.length - 1);
+        selectedIndex = nextIndex;
         widget.refresh();
         options.onSelectionChange?.(items[selectedIndex]!, selectedIndex, ctx);
         return true;
