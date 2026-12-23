@@ -12,6 +12,7 @@ import {
 import { emphasizeLines, type Emphasis } from "./emphasis.ts";
 import { installModularFooter } from "./install.ts";
 import type { FooterWidgetContent, FooterWidgetKind } from "./types.ts";
+import { asRecord } from "./util.ts";
 
 export type FooterWidgetFocusState = { focused: boolean };
 
@@ -79,12 +80,6 @@ function defaultFocusVisual(
   return state.focused ? emphasizeLines(lines, focusEmphasis) : lines;
 }
 
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
-}
-
 /**
  * Minimal provider-side helper for one footer widget.
  *
@@ -135,9 +130,19 @@ export function createFooterWidget(pi: ExtensionAPI, options: FooterWidgetOption
     return defaultFocusVisual(options.focusEmphasis ?? "bold", base, { focused });
   };
 
+  const tryEmit = (channel: string, payload: unknown): boolean => {
+    try {
+      pi.events.emit(channel, payload);
+      return true;
+    } catch {
+      // The extension API may already be inactive during teardown/transition.
+      return false;
+    }
+  };
+
   const pushUpdate = () => {
     if (!registered || !sessionCtx) return;
-    pi.events.emit(MODULAR_FOOTER_UPDATE_WIDGET, {
+    tryEmit(MODULAR_FOOTER_UPDATE_WIDGET, {
       id,
       content: renderContent(sessionCtx),
     });
@@ -168,7 +173,7 @@ export function createFooterWidget(pi: ExtensionAPI, options: FooterWidgetOption
         }
         const handled = options.onInput ? options.onInput(payload.data, sessionCtx) === true : false;
         if (!handled) {
-          pi.events.emit(MODULAR_FOOTER_UNHANDLED_INPUT, {
+          tryEmit(MODULAR_FOOTER_UNHANDLED_INPUT, {
             id,
             data: payload.data,
             token: payload.token,
@@ -202,7 +207,6 @@ export function createFooterWidget(pi: ExtensionAPI, options: FooterWidgetOption
     if (notifyFocusLoss && wasFocused && ctx) {
       options.onFocus?.(false, ctx);
     }
-    explicitContent = undefined;
   };
 
   offSessionStart = pi.on("session_start", async (_event, ctx) => {
@@ -257,7 +261,7 @@ export function createFooterWidget(pi: ExtensionAPI, options: FooterWidgetOption
       if (disposed) return;
       focusable = next === true;
       if (!registered || !sessionCtx) return;
-      pi.events.emit(MODULAR_FOOTER_UPDATE_WIDGET, {
+      tryEmit(MODULAR_FOOTER_UPDATE_WIDGET, {
         id,
         focusable,
       });
@@ -273,6 +277,7 @@ export function createFooterWidget(pi: ExtensionAPI, options: FooterWidgetOption
       offSessionStart = undefined;
       offSessionShutdown = undefined;
       teardown(true);
+      explicitContent = undefined;
     },
   };
 }

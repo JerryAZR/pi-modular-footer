@@ -2,6 +2,12 @@ import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-c
 import { matchesKey, visibleWidth } from "@earendil-works/pi-tui";
 import { createFooterWidget, type FooterWidgetHandle } from "../client.ts";
 import { emphasizeLine, type Emphasis } from "../emphasis.ts";
+import { singleLine } from "../util.ts";
+import {
+  createListSelection,
+  createListWidgetHandle,
+  type ListWidgetHandle,
+} from "./selection.ts";
 
 export type FlowListMarkers = {
   unselected?: string;
@@ -34,31 +40,16 @@ export type FlowListWidgetOptions<T> = {
   emptyText?: string;
 };
 
-export type FlowListWidgetHandle<T> = {
-  readonly id: string;
-  getItems(): readonly T[];
-  setItems(items: readonly T[]): void;
-  getSelected(): T | undefined;
-  getSelectedIndex(): number;
-  /** Programmatically select by index. Returns false if out of range. */
-  selectIndex(index: number): boolean;
-  /** Programmatically select by key (requires the `key` option). Returns false if not found. */
-  selectKey(key: string | number): boolean;
-  /** Re-render after mutating items in place. */
-  refresh(): void;
-  dispose(): void;
-};
+export type FlowListWidgetHandle<T> = ListWidgetHandle<T>;
 
-function singleLine(text: string): string {
-  return text.replace(/[\r\n]+/g, " ");
+function titleParts(title: string | undefined): { visible: string; label: string } {
+  const trimmed = singleLine(title?.trim() ?? "");
+  if (!trimmed) return { visible: "", label: "" };
+  if (trimmed.endsWith(":")) {
+    return { visible: trimmed, label: trimmed.slice(0, -1).trimEnd() };
+  }
+  return { visible: `${trimmed}:`, label: trimmed };
 }
-
-function normalizeTitle(title: string | undefined): string {
-  const trimmed = title?.trim();
-  if (!trimmed) return "";
-  return trimmed.endsWith(":") ? trimmed : `${trimmed}:`;
-}
-
 
 /**
  * Prebuilt horizontal flow-list template.
@@ -79,12 +70,13 @@ export function createFlowListWidget<T>(
   pi: ExtensionAPI,
   options: FlowListWidgetOptions<T>,
 ): FlowListWidgetHandle<T> {
-  let items: readonly T[] = options.items ? [...options.items] : [];
-  let selectedIndex = items.length > 0 ? 0 : -1;
   let sessionCtx: ExtensionContext | undefined;
-  let focusable = items.length > 0;
+  const selection = createListSelection<T>({
+    items: options.items,
+    key: options.key,
+    onSelectionChange: options.onSelectionChange,
+  });
 
-  const keyOption = options.key;
   const selectedMarker = singleLine(options.markers?.selected ?? "▶");
   const unselectedMarker = singleLine(options.markers?.unselected ?? "▷");
   const markerWidth = Math.max(visibleWidth(selectedMarker), visibleWidth(unselectedMarker));
@@ -93,13 +85,12 @@ export function createFlowListWidget<T>(
   const selectedMark = paddedMarker(selectedMarker);
   const unselectedMark = paddedMarker(unselectedMarker);
   const emphasis = options.selectionEmphasis ?? "bold";
-  const visibleTitle = normalizeTitle(options.title);
-
-  const tokenOf = (item: T, index: number): string | number =>
-    keyOption ? keyOption(item, index) : index;
+  const title = titleParts(options.title);
 
   const render = (theme: Theme, focused: boolean): string[] => {
-    const prefix = visibleTitle ? `${theme.fg("muted", visibleTitle)} ` : "";
+    const items = selection.getItems();
+    const selectedIndex = selection.getSelectedIndex();
+    const prefix = title.visible ? `${theme.fg("muted", title.visible)} ` : "";
     if (items.length === 0) {
       return options.emptyText === undefined
         ? []
@@ -118,8 +109,8 @@ export function createFlowListWidget<T>(
 
   const widget: FooterWidgetHandle = createFooterWidget(pi, {
     kind: "flow",
-    label: options.label ?? (visibleTitle ? `${visibleTitle} list` : "flow list"),
-    focusable,
+    label: options.label ?? (title.label ? `${title.label} list` : "flow list"),
+    focusable: selection.getItems().length > 0,
     // The template owns focus/selection display via the marker swap.
     focusVisual: (lines) => lines,
     content: (ctx, state) => {
@@ -127,95 +118,31 @@ export function createFlowListWidget<T>(
       return render(ctx.ui.theme, state.focused);
     },
     onInput: (data, ctx) => {
+      const items = selection.getItems();
+      const selectedIndex = selection.getSelectedIndex();
       if (items.length === 0) return false;
       if (matchesKey(data, "left")) {
         if (selectedIndex <= 0) return false; // edge fallthrough to host
-        selectedIndex--;
-        widget.refresh();
-        options.onSelectionChange?.(items[selectedIndex]!, selectedIndex, ctx);
+        selection.selectIndex(selectedIndex - 1, ctx, () => widget.refresh());
         return true;
       }
       if (matchesKey(data, "right")) {
         if (selectedIndex < 0 || selectedIndex >= items.length - 1) return false;
-        selectedIndex++;
-        widget.refresh();
-        options.onSelectionChange?.(items[selectedIndex]!, selectedIndex, ctx);
+        selection.selectIndex(selectedIndex + 1, ctx, () => widget.refresh());
         return true;
       }
       if (matchesKey(data, "space") || matchesKey(data, "enter")) {
         if (selectedIndex < 0 || selectedIndex >= items.length) return false;
-        options.onActivate?.(items[selectedIndex]!, selectedIndex, ctx);
+        options.onActivate?.(items[selectedIndex] as T, selectedIndex, ctx);
         return true;
       }
       return false;
     },
   });
 
-  const selectIndexInternal = (index: number, ctx: ExtensionContext | undefined): boolean => {
-    if (index < 0 || index >= items.length) return false;
-    if (index === selectedIndex) return true;
-    selectedIndex = index;
-    widget.refresh();
-    if (ctx) options.onSelectionChange?.(items[index]!, index, ctx);
-    return true;
-  };
+  const offSessionShutdown = pi.on("session_shutdown", () => {
+    sessionCtx = undefined;
+  });
 
-  return {
-    get id() {
-      return widget.id;
-    },
-    getItems() {
-      return items;
-    },
-    setItems(nextItems) {
-      const previousIndex = selectedIndex;
-      const previousItem = previousIndex >= 0 ? items[previousIndex] : undefined;
-      const previousToken = previousItem !== undefined ? tokenOf(previousItem, previousIndex) : undefined;
-
-      items = [...nextItems];
-      if (items.length === 0) {
-        selectedIndex = -1;
-      } else if (previousItem !== undefined && keyOption) {
-        const found = items.findIndex(
-          (item, index) => keyOption(item, index) === previousToken,
-        );
-        selectedIndex = found >= 0 ? found : Math.min(Math.max(previousIndex, 0), items.length - 1);
-      } else {
-        selectedIndex = Math.min(Math.max(previousIndex, 0), items.length - 1);
-      }
-
-      const nextFocusable = items.length > 0;
-      if (nextFocusable !== focusable) {
-        focusable = nextFocusable;
-        widget.setFocusable(focusable);
-      }
-      widget.refresh();
-
-      const nextItem = selectedIndex >= 0 ? items[selectedIndex] : undefined;
-      const nextToken = nextItem !== undefined ? tokenOf(nextItem, selectedIndex) : undefined;
-      if (sessionCtx && nextItem !== undefined && nextToken !== previousToken) {
-        options.onSelectionChange?.(nextItem, selectedIndex, sessionCtx);
-      }
-    },
-    getSelected() {
-      return selectedIndex >= 0 ? items[selectedIndex] : undefined;
-    },
-    getSelectedIndex() {
-      return selectedIndex;
-    },
-    selectIndex(index) {
-      return selectIndexInternal(index, sessionCtx);
-    },
-    selectKey(key) {
-      if (!keyOption) return false;
-      const index = items.findIndex((item, itemIndex) => keyOption(item, itemIndex) === key);
-      return index >= 0 ? selectIndexInternal(index, sessionCtx) : false;
-    },
-    refresh() {
-      widget.refresh();
-    },
-    dispose() {
-      widget.dispose();
-    },
-  };
+  return createListWidgetHandle(widget, selection, () => sessionCtx, offSessionShutdown);
 }

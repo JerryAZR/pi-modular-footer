@@ -5,7 +5,7 @@ This document records the architecture and the decisions behind it. For the even
 ## Ownership model
 
 - Exactly one host owns `ctx.ui.setFooter(...)`. Every other extension is a **provider**: it registers widgets and pushes content over the shared `pi.events` bus.
-- The model is **cooperative**. Providers are trusted not to target each other's widgets. There is no capability enforcement or ownership token today; ids are extension-scoped by convention (`<extension>.<name>`).
+- The model is **cooperative**. Providers are trusted not to target each other's widgets. There is no capability enforcement or ownership token today. `createFooterWidget` generates UUID ids; manual-protocol registrations use extension-scoped ids by convention.
 - Collisions on widget `id` or semantic `key` are rejected unless the registration sets `override: true` (see [Widget keys, overrides, and built-ins](#widget-keys-overrides-and-built-ins)). There is no implicit "latest wins".
 - A sender/owner identity can be carried in payloads if cross-extension isolation is ever needed. That is a protocol extension, not a structural change to the model.
 - The bus is the only integration seam: providers never touch the host's layout, cache, or footer component directly, and the host never imports provider code.
@@ -27,13 +27,17 @@ The package is both a standalone extension and a library dependency:
 | `index.ts` | Standalone extension entry: calls `installModularFooter(pi)`. |
 | `src/install.ts` | Bootstrap and single-owner claim handshake over the shared event bus. |
 | `src/host.ts` | Stateful owner: widget registry/cache, lifecycle, width notifications, render callback, boxes, footer focus and input routing. |
-| `src/layout.ts` | Pure layout: flow packing, dedicated bands, ANSI-aware measurement/truncation/padding, widget boxes. No TUI or event-bus dependencies. |
+| `src/layout.ts` | Pure layout: flow packing, dedicated bands, ANSI-aware measurement/truncation/padding, widget boxes. Uses TUI text utilities only (no TUI components or event bus). |
 | `src/focus.ts` | Pure directional navigation over `FooterWidgetBox[]`: row grouping, left/right within a row, up/down between adjacent rows. |
 | `src/composer.ts` | Focused-composer detection and entry-key heuristics using public editor state. |
-| `src/client.ts` | Minimal provider client helper: lifecycle, event filtering, default key rejection, widgets subscriptions. |
+| `src/client.ts` | Provider client helper: lifecycle, event filtering, default key rejection, widget subscriptions. |
+| `src/emphasis.ts` | Width-stable ANSI bold/inverse line emphasis helpers. |
+| `src/templates/selection.ts` | Shared selection/keyed-list state and handle behavior for prebuilt list/grid templates. |
+| `src/templates/*.ts` | Prebuilt flow-list, tree-grid, and vertical-list templates. |
+| `src/util.ts` | Shared internal payload/text normalization helpers. |
 | `src/events.ts` | Channel name constants. |
 | `src/types.ts` | Payload and widget type contract. |
-| `src/api.ts` | Public entry point re-exporting constants, types, `installModularFooter`, and `createFooterWidget` (`pi-modular-footer/api`). |
+| `src/api.ts` | Public provider entry point re-exporting constants, types, `installModularFooter`, `createFooterWidget`, emphasis helpers, and templates (`pi-modular-footer/api`). |
 
 The split keeps layout, focus geometry, and input routing testable without TUI or bus fakes, and keeps the provider contract (events + types + client helper) separate from host internals.
 
@@ -55,7 +59,7 @@ The split keeps layout, focus geometry, and input routing testable without TUI o
 - **Overflow is the host's job.** A flow widget that does not fit in the remaining row space moves as a whole to the next flow line. Lines are never wrapped inside a flow item; oversized lines are truncated to the footer width.
 - A dim ` │ ` separator is inserted between widgets on the same flow row. The separator is supplied by the host and is already styled.
 - Widgets do not declare widths or heights; both are derived from pushed content. There is no reserved space, even for focusable widgets.
-- Layout produces `FooterWidgetBox` entries (`id`, `kind`, `x`, `y`, `width`, `height`) in **footer-local coordinates**. The host retains the latest boxes (`getWidgetBoxes()`) and uses them for keyboard focus navigation (and, in a future slice, mouse hit-testing).
+- Layout produces `FooterWidgetBox` entries (`id`, `kind`, `x`, `y`, `width`, `height`) in **footer-local coordinates**. The host retains the latest boxes internally (via `FooterHost.getWidgetBoxes()`) and uses them for keyboard focus navigation (and, in a future slice, mouse hit-testing); box types are not part of the provider API.
 - **Ordering is not a contract.** Widgets are stored and rendered in registration order, but pi may load extensions in any order, providers may register at any time during startup, and no priority or load-order guarantee is provided. Providers must not depend on relative placement. Overriding an existing key keeps the replaced widget's slot position.
 - **Dedicated widgets are rows of one** for directional navigation.
 
@@ -95,7 +99,7 @@ The split keeps layout, focus geometry, and input routing testable without TUI o
 
 ## Non-goals and boundaries
 
-- No adversarial isolation between providers; cooperation and extension-scoped ids are assumed.
+- No adversarial isolation between providers; cooperation is assumed (helper widgets use generated UUIDs, while manual-protocol ids are conventionally extension-scoped).
 - No ordering or priority guarantee; no guarantee that widget layout is stable across extension load order.
 - No declared widget dimensions or reserved space.
 - No host-enforced focus/selection chrome; providers render it.

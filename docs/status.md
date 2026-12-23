@@ -10,8 +10,7 @@
 - `focus-changed` emission on entry, move, exit, and disappearance.
 - Provider client helper base (`createFooterWidget`) with automatic UUID `id` generation (exposed via `widget.id`), automatic lifecycle/disposal, event filtering, default input rejection, focus/width/input subscriptions (callbacks receive `ctx`), `{ focused }` content state, explicit `update()`/`refresh()` content semantics, `setFocusable()`/`isFocused()`, label-inclusive diagnostics, width-stable focus emphasis (`focusEmphasis`: bold default, inverse, none) with `emphasizeLine`/`emphasizeLines` helpers, custom `focusVisual` override, and `onFocus` side-effect notification hook.
 - Public API entry (`pi-modular-footer/api`) exporting constants, types, `installModularFooter`, `createFooterWidget`, emphasis helpers, and templates.
-- `getWidgetBoxes()` on the host.
-- Prebuilt templates: `createFlowListWidget` (horizontal flow list with ▷/▶ marker selection plus default bold emphasis, hidden-cursor blur behavior, keyed `setItems`, empty/emphasis options); `createFooterGridWidget` (dedicated equal-width tree grid with title or `┌─` cap, blank/▶ marker slots, width reflow, keyed selection, growing height); `createVerticalListWidget` (single-column tree list wrapper).
+- Prebuilt templates sharing a selection core: `createFlowListWidget` (horizontal flow list with ▷/▶ marker selection plus default bold emphasis, selection retained across blur, keyed `setItems`, empty/emphasis options); `createFooterGridWidget` (dedicated equal-width tree grid with title or `┌─` cap, blank/▶ marker slots, width reflow, keyed selection, growing height, width-capped columns); `createVerticalListWidget` (single-column tree list wrapper).
 - Tests: layout, directional focus geometry, host focus/input routing, registry key/override, install claims, client helper, flow list/grid/vertical-list templates.
 
 ## Planned / not wired

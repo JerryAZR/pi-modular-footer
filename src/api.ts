@@ -56,5 +56,4 @@ export type {
   FooterMouseEvent,
   FooterUnhandledInputEvent,
   FooterUnhandledMouseEvent,
-  FooterWidgetBox,
 } from "./types.ts";

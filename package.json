@@ -10,6 +10,18 @@
     "footer"
   ],
   "license": "MIT",
+  "author": "Zerui An <zerui.an@outlook.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JerryAZR/pi-modular-footer.git"
+  },
+  "bugs": {
+    "url": "https://github.com/JerryAZR/pi-modular-footer/issues"
+  },
+  "homepage": "https://github.com/JerryAZR/pi-modular-footer#readme",
+  "engines": {
+    "node": ">=22.19.0"
+  },
   "files": [
     "index.ts",
     "src",
@@ -18,12 +30,21 @@
     "README.md"
   ],
   "exports": {
-    ".": "./index.ts",
-    "./api": "./src/api.ts"
+    ".": {
+      "types": "./index.ts",
+      "default": "./index.ts"
+    },
+    "./api": {
+      "types": "./src/api.ts",
+      "default": "./src/api.ts"
+    },
+    "./package.json": "./package.json"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/*.test.ts"
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "check": "npm run typecheck && npm test",
+    "prepublishOnly": "npm run check"
   },
   "pi": {
     "extensions": [

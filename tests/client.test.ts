@@ -295,6 +295,36 @@ test("update before session_start is held and can be cleared by refresh", async 
   await fakePi.emit("session_shutdown", {});
 });
 
+test("explicit update content persists across session transitions until refresh", async () => {
+  const events = new FakeEvents();
+  const fakePi = makeFakePi(events);
+  const env = makeCtx();
+  let calls = 0;
+
+  const widget = createFooterWidget(fakePi.pi, {
+    kind: "flow",
+    focusVisual: (lines) => lines,
+    content: () => {
+      calls++;
+      return ["source"];
+    },
+  });
+
+  widget.update(["explicit"]);
+  await fakePi.emit("session_start", {}, env.ctx);
+  assert.equal(env.render(40)[0]?.trimEnd(), "explicit");
+  await fakePi.emit("session_shutdown", {});
+
+  await fakePi.emit("session_start", {}, env.ctx);
+  assert.equal(env.render(40)[0]?.trimEnd(), "explicit");
+  assert.equal(calls, 0);
+
+  widget.refresh();
+  assert.equal(env.render(40)[0]?.trimEnd(), "source");
+  assert.equal(calls, 1);
+  await fakePi.emit("session_shutdown", {});
+});
+
 test("callbacks receive ctx; setFocusable updates focusability and isFocused tracks state", async () => {
   const events = new FakeEvents();
   const fakePi = makeFakePi(events);

@@ -5,7 +5,10 @@ import {
   type GridWidgetOptions,
 } from "./grid.ts";
 
-export type VerticalListWidgetOptions<T> = Omit<GridWidgetOptions<T>, "columns">;
+export type VerticalListWidgetOptions<T> = Omit<
+  GridWidgetOptions<T>,
+  "columns" | "gap" | "minCellWidth"
+>;
 export type VerticalListWidgetHandle<T> = GridWidgetHandle<T>;
 
 /**
@@ -16,5 +19,7 @@ export function createVerticalListWidget<T>(
   pi: ExtensionAPI,
   options: VerticalListWidgetOptions<T>,
 ): VerticalListWidgetHandle<T> {
-  return createFooterGridWidget(pi, { ...options, columns: 1 });
+  const title = options.title?.trim().replace(/:$/, "");
+  const label = options.label ?? (title ? `${title} vertical list` : "vertical list");
+  return createFooterGridWidget(pi, { ...options, columns: 1, label });
 }

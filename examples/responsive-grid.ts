@@ -11,7 +11,7 @@
  * Run with: pi -e examples/responsive-grid.ts
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { createFooterGridWidget } from "../src/api.ts";
+import { createFooterGridWidget } from "pi-modular-footer/api";
 
 const TASKS = [
   "build",

@@ -236,6 +236,57 @@ test("grid Down from a full row clamps to the last cell of a partial next row", 
   await fakePi.emit("session_shutdown", {});
 });
 
+test("grid renders undefined items instead of treating them as end-of-row", async () => {
+  const bus = new FakeEvents();
+  const fakePi = makeFakePi(bus);
+  const env = makeCtx();
+  const activated: number[] = [];
+
+  const grid = createFooterGridWidget<undefined>(fakePi.pi, {
+    title: "Nil",
+    items: [undefined, undefined],
+    key: (_item, index) => `k${index}`,
+    renderItem: (item, index) => (item === undefined ? `nil-${index}` : item),
+    columns: 2,
+    onActivate: (_item, index) => activated.push(index),
+  });
+
+  await fakePi.emit("session_start", {}, env.ctx);
+  const lines = renderedLines(await renderAfterWidth(env, 30));
+  assert.ok(lines[1]?.includes("nil-0"));
+  assert.ok(lines[1]?.includes("nil-1"));
+  assert.equal(grid.getItems().length, 2);
+
+  env.send(KEYS.altDown);
+  env.send(KEYS.right);
+  assert.equal(grid.getSelectedIndex(), 1);
+  env.send(KEYS.space);
+  assert.deepEqual(activated, [1]);
+  await fakePi.emit("session_shutdown", {});
+});
+
+test("grid clamps explicit columns to available width", async () => {
+  const bus = new FakeEvents();
+  const fakePi = makeFakePi(bus);
+  const env = makeCtx();
+
+  createFooterGridWidget(fakePi.pi, {
+    title: "Tasks",
+    items: ["a", "b", "c", "d"],
+    renderItem: (item) => item,
+    columns: 4,
+    gap: 2,
+  });
+
+  await fakePi.emit("session_start", {}, env.ctx);
+  // width 16 => usable 13; with 2-col marker slot + gap 2 only 3 columns fit.
+  const lines = renderedLines(await renderAfterWidth(env, 16));
+  assert.equal(lines.length, 3);
+  assert.ok(lines[1]?.includes("a") && lines[1]?.includes("b") && lines[1]?.includes("c"));
+  assert.ok(lines[2]?.startsWith("└─ ") && lines[2]?.includes("d"));
+  await fakePi.emit("session_shutdown", {});
+});
+
 test("vertical list template uses single-column tree layout and Up/Down navigation", async () => {
   const bus = new FakeEvents();
   const fakePi = makeFakePi(bus);

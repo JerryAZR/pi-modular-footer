@@ -7,7 +7,7 @@
  * Run with: pi -e examples/status-widget.ts
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { createFooterWidget } from "../src/api.ts";
+import { createFooterWidget } from "pi-modular-footer/api";
 
 export default function (pi: ExtensionAPI): void {
   createFooterWidget(pi, {

@@ -8,7 +8,7 @@
  * Run with: pi -e examples/vertical-list.ts
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { createVerticalListWidget } from "../src/api.ts";
+import { createVerticalListWidget } from "pi-modular-footer/api";
 
 const TASKS = ["build", "typecheck", "test", "package"];
 

@@ -11,7 +11,7 @@
  * Run with: pi -e examples/flow-list.ts
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { createFlowListWidget } from "../src/api.ts";
+import { createFlowListWidget } from "pi-modular-footer/api";
 
 const TASKS = ["typecheck", "build", "test", "package"];
 

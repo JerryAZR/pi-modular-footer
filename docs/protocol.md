@@ -38,7 +38,7 @@ The host keeps its bus listeners registered across session transitions. All bus 
 }
 ```
 
-- `id` must match `/^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/`. Convention: extension-scoped, e.g. `subagents.list`. Not enforced beyond the pattern.
+- `id` must match `/^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/`. Convention for manual registrations: extension-scoped, e.g. `subagents.list` (helper widgets use generated UUIDs). Not enforced beyond the pattern.
 - `kind` selects the layout band (`flow` = packed rows from intrinsic content; `dedicated` = full-width band that receives `width-changed`).
 - `label` is optional; the host includes it in diagnostics alongside the id. It does not affect identity, dedupe, layout, or routing.
 - `key` is an optional semantic slot (e.g. `"model"`, `"cwd"`). Must be a non-empty string if present.
@@ -156,15 +156,15 @@ widget.setFocusable(true);        // update focusability
 - Calls `installModularFooter(pi)` and generates a unique UUID `id` internally (exposed as `widget.id`); providers do not pass an id.
 - Handles `session_start` registration (resolving function content once with `ctx` and `{ focused }`), `session_shutdown` unregistration, and event filtering by `id`. `dispose()` unregisters and removes the helper's lifecycle listeners.
 - Focus changes re-evaluate the configured content source and push an update automatically when no explicit `update()` override is active. By default focus applies SGR bold to the focused widget's lines (width-stable, preserves colors; re-applied after embedded ANSI resets). Choose `focusEmphasis: "bold" | "inverse" | "none"` for the built-in choices (`inverse` uses SGR 7/27), or provide `focusVisual`, a pure render transform `(lines, { focused, ctx }) => lines` applied on every push, which takes precedence. Providers can also render their own focus styling based on `state.focused` (using `focusVisual: (lines) => lines` to disable automatic styling). `emphasizeLine` / `emphasizeLines` from `pi-modular-footer/api` provide ANSI-reset-aware bold/inverse formatting for custom rendering. Focus styling must not change visible width or line count.
-- `onFocus(focused, ctx)` is an optional side-effect notification called after the automatic focus update; it is not needed for styling. `update(lines)` installs an explicit base content override; focus changes still apply `focusVisual` to those lines. `refresh()` clears the override and re-evaluates the configured `content` source with the current focus state. Calling `update()` before `session_start` holds the content for registration.
+- `onFocus(focused, ctx)` is an optional side-effect notification called after the automatic focus update; it is not needed for styling. `update(lines)` installs an explicit base content override; focus changes still apply `focusVisual` to those lines. The override persists across session transitions until `refresh()` clears it and re-evaluates the configured `content` source with the current focus state. Calling `update()` before `session_start` holds the content for registration.
 - `onInput` defaults to rejecting all keys; return `true` to handle, `false`/`undefined` to emit `unhandled-input` synchronously. `onInput`, `onFocus`, and `onWidth` receive `ctx` as their second argument.
 - `setFocusable(boolean)` changes whether focus may land on the widget; `isFocused()` reports current footer focus.
-- `FooterWidgetFocusState`, `FooterWidgetFocusVisual`, and `Emphasis` are exported from `pi-modular-footer/api` alongside the helper options/handle types and `emphasizeLine`/`emphasizeLines` helpers.
+- `FooterWidgetContentSource`, `FooterWidgetFocusState`, `FooterWidgetFocusVisual`, and `Emphasis` are exported from `pi-modular-footer/api` alongside the helper options/handle types and `emphasizeLine`/`emphasizeLines` helpers.
 
 ## Provider checklist
 
 - Call `installModularFooter(pi)` or use `createFooterWidget` in the factory; register during `session_start` (manual path), unregister on `session_shutdown`.
-- Use extension-scoped ids; declare `key`/`override: true` to replace a known keyed widget.
+- `createFooterWidget` generates UUID ids; manual-protocol providers use extension-scoped ids. Declare `key`/`override: true` to replace a known keyed widget.
 - Own your content styling (including focus/selection appearance) and your interaction state.
 - Do not rely on widget ordering or extension load order.
 - Flow widgets: push intrinsic content; let the host wrap/reposition. They never receive `width-changed`. Dedicated widgets: may format to the footer width from `width-changed`.

@@ -9,7 +9,7 @@
  */
 import type { ExtensionAPI, ThemeBg, ThemeColor } from "@earendil-works/pi-coding-agent";
 import { matchesKey } from "@earendil-works/pi-tui";
-import { createFooterWidget } from "../src/api.ts";
+import { createFooterWidget } from "pi-modular-footer/api";
 
 type Palette = { fg: ThemeColor; bg: ThemeBg };
 

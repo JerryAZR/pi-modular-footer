@@ -2,6 +2,12 @@ import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-c
 import { matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { createFooterWidget, type FooterWidgetHandle } from "../client.ts";
 import { emphasizeLine, type Emphasis } from "../emphasis.ts";
+import { singleLine } from "../util.ts";
+import {
+  createListSelection,
+  createListWidgetHandle,
+  type ListWidgetHandle,
+} from "./selection.ts";
 
 export type GridMarkers = {
   selected?: string;
@@ -35,25 +41,11 @@ export type GridWidgetOptions<T> = {
   emptyText?: string;
 };
 
-export type GridWidgetHandle<T> = {
-  readonly id: string;
-  getItems(): readonly T[];
-  setItems(items: readonly T[]): void;
-  getSelected(): T | undefined;
-  getSelectedIndex(): number;
-  selectIndex(index: number): boolean;
-  selectKey(key: string | number): boolean;
-  refresh(): void;
-  dispose(): void;
-};
+export type GridWidgetHandle<T> = ListWidgetHandle<T>;
 
 const TREE_PREFIX = "├─ ";
 const TREE_LAST_PREFIX = "└─ ";
 const TREE_PREFIX_WIDTH = 3;
-
-function singleLine(text: string): string {
-  return text.replace(/[\r\n]+/g, " ");
-}
 
 function positiveInt(value: number | undefined, fallback: number): number {
   if (value === undefined || !Number.isFinite(value)) return fallback;
@@ -90,13 +82,14 @@ export function createFooterGridWidget<T>(
   pi: ExtensionAPI,
   options: GridWidgetOptions<T>,
 ): GridWidgetHandle<T> {
-  let items: readonly T[] = options.items ? [...options.items] : [];
-  let selectedIndex = items.length > 0 ? 0 : -1;
   let width: number | undefined;
   let sessionCtx: ExtensionContext | undefined;
-  let focusable = items.length > 0;
+  const selection = createListSelection<T>({
+    items: options.items,
+    key: options.key,
+    onSelectionChange: options.onSelectionChange,
+  });
 
-  const keyOption = options.key;
   const explicitColumns =
     typeof options.columns === "number" && Number.isFinite(options.columns)
       ? Math.max(1, Math.floor(options.columns))
@@ -114,27 +107,38 @@ export function createFooterGridWidget<T>(
   const emphasis = options.selectionEmphasis ?? "bold";
   const visibleTitle = options.title?.trim() ? singleLine(options.title.trim()) : "";
 
-  const tokenOf = (item: T, index: number): string | number =>
-    keyOption ? keyOption(item, index) : index;
+  const usableWidth = (footerWidth: number): number =>
+    Math.max(1, footerWidth - TREE_PREFIX_WIDTH);
+
+  const maxColumnsAtWidth = (footerWidth: number, minimumCellWidth: number): number => {
+    const usable = usableWidth(footerWidth);
+    return Math.max(1, Math.floor((usable + gap) / (minimumCellWidth + gap)));
+  };
 
   const getColumns = (footerWidth: number, itemCount: number): number => {
     if (itemCount <= 0) return 1;
-    const usable = Math.max(1, footerWidth - TREE_PREFIX_WIDTH);
     if (typeof explicitColumns === "number") {
-      return Math.max(1, Math.min(explicitColumns, itemCount));
+      return Math.max(
+        1,
+        Math.min(explicitColumns, itemCount, maxColumnsAtWidth(footerWidth, markerSlotWidth)),
+      );
     }
-    const fit = Math.floor((usable + gap) / (minCellWidth + gap));
-    return Math.max(1, Math.min(itemCount, Math.max(1, fit)));
+    return Math.max(
+      1,
+      Math.min(itemCount, maxColumnsAtWidth(footerWidth, Math.max(minCellWidth, markerSlotWidth))),
+    );
   };
 
   const getCellWidth = (cols: number, footerWidth: number): number => {
-    const usable = Math.max(1, footerWidth - TREE_PREFIX_WIDTH);
+    const usable = usableWidth(footerWidth);
     const totalGaps = gap * (cols - 1);
     return Math.max(1, Math.floor((usable - totalGaps) / cols));
   };
 
   const render = (theme: Theme, focused: boolean): string[] => {
     if (width === undefined || width <= 0) return [];
+    const items = selection.getItems();
+    const selectedIndex = selection.getSelectedIndex();
 
     const header = visibleTitle
       ? theme.fg("muted", truncateToWidth(visibleTitle, width))
@@ -162,8 +166,8 @@ export function createFooterGridWidget<T>(
       const cells: string[] = [];
       for (let col = 0; col < cols; col++) {
         const index = row * cols + col;
-        const item = items[index];
-        if (item === undefined) break;
+        if (index >= items.length) break;
+        const item = items[index] as T;
         const isSelected = focused && index === selectedIndex;
         const marker = isSelected ? selectedMark : unselectedMark;
         const rawLabel = singleLine(String(options.renderItem(item, index) ?? ""));
@@ -180,7 +184,7 @@ export function createFooterGridWidget<T>(
   const widget: FooterWidgetHandle = createFooterWidget(pi, {
     kind: "dedicated",
     label: options.label ?? (visibleTitle ? `${visibleTitle} grid` : "grid"),
-    focusable,
+    focusable: selection.getItems().length > 0,
     focusVisual: (lines) => lines,
     content: (ctx, state) => {
       sessionCtx = ctx;
@@ -192,111 +196,46 @@ export function createFooterGridWidget<T>(
       widget.refresh();
     },
     onInput: (data, ctx) => {
+      const items = selection.getItems();
+      const selectedIndex = selection.getSelectedIndex();
       if (items.length === 0 || width === undefined) return false;
       const cols = getColumns(width, items.length);
       const col = selectedIndex % cols;
+
       if (matchesKey(data, "left")) {
         if (col === 0) return false;
-        selectedIndex--;
-        widget.refresh();
-        options.onSelectionChange?.(items[selectedIndex]!, selectedIndex, ctx);
+        selection.selectIndex(selectedIndex - 1, ctx, () => widget.refresh());
         return true;
       }
       if (matchesKey(data, "right")) {
         if (col === cols - 1 || selectedIndex >= items.length - 1) return false;
-        selectedIndex++;
-        widget.refresh();
-        options.onSelectionChange?.(items[selectedIndex]!, selectedIndex, ctx);
+        selection.selectIndex(selectedIndex + 1, ctx, () => widget.refresh());
         return true;
       }
       if (matchesKey(data, "up")) {
         if (selectedIndex < cols) return false;
-        selectedIndex -= cols;
-        widget.refresh();
-        options.onSelectionChange?.(items[selectedIndex]!, selectedIndex, ctx);
+        selection.selectIndex(selectedIndex - cols, ctx, () => widget.refresh());
         return true;
       }
       if (matchesKey(data, "down")) {
         const nextRowStart = (Math.floor(selectedIndex / cols) + 1) * cols;
         if (nextRowStart >= items.length) return false;
         const nextIndex = Math.min(nextRowStart + (selectedIndex % cols), items.length - 1);
-        selectedIndex = nextIndex;
-        widget.refresh();
-        options.onSelectionChange?.(items[selectedIndex]!, selectedIndex, ctx);
+        selection.selectIndex(nextIndex, ctx, () => widget.refresh());
         return true;
       }
       if (matchesKey(data, "space") || matchesKey(data, "enter")) {
         if (selectedIndex < 0 || selectedIndex >= items.length) return false;
-        options.onActivate?.(items[selectedIndex]!, selectedIndex, ctx);
+        options.onActivate?.(items[selectedIndex] as T, selectedIndex, ctx);
         return true;
       }
       return false;
     },
   });
 
-  const selectIndexInternal = (index: number, ctx: ExtensionContext | undefined): boolean => {
-    if (index < 0 || index >= items.length) return false;
-    if (index === selectedIndex) return true;
-    selectedIndex = index;
-    widget.refresh();
-    if (ctx) options.onSelectionChange?.(items[index]!, index, ctx);
-    return true;
-  };
+  const offSessionShutdown = pi.on("session_shutdown", () => {
+    sessionCtx = undefined;
+  });
 
-  return {
-    get id() {
-      return widget.id;
-    },
-    getItems() {
-      return items;
-    },
-    setItems(nextItems) {
-      const previousIndex = selectedIndex;
-      const previousItem = previousIndex >= 0 ? items[previousIndex] : undefined;
-      const previousToken = previousItem !== undefined ? tokenOf(previousItem, previousIndex) : undefined;
-
-      items = [...nextItems];
-      if (items.length === 0) {
-        selectedIndex = -1;
-      } else if (previousItem !== undefined && keyOption) {
-        const found = items.findIndex((item, index) => keyOption(item, index) === previousToken);
-        selectedIndex = found >= 0 ? found : Math.min(Math.max(previousIndex, 0), items.length - 1);
-      } else {
-        selectedIndex = Math.min(Math.max(previousIndex, 0), items.length - 1);
-      }
-
-      const nextFocusable = items.length > 0;
-      if (nextFocusable !== focusable) {
-        focusable = nextFocusable;
-        widget.setFocusable(focusable);
-      }
-      widget.refresh();
-
-      const nextItem = selectedIndex >= 0 ? items[selectedIndex] : undefined;
-      const nextToken = nextItem !== undefined ? tokenOf(nextItem, selectedIndex) : undefined;
-      if (sessionCtx && nextItem !== undefined && nextToken !== previousToken) {
-        options.onSelectionChange?.(nextItem, selectedIndex, sessionCtx);
-      }
-    },
-    getSelected() {
-      return selectedIndex >= 0 ? items[selectedIndex] : undefined;
-    },
-    getSelectedIndex() {
-      return selectedIndex;
-    },
-    selectIndex(index) {
-      return selectIndexInternal(index, sessionCtx);
-    },
-    selectKey(key) {
-      if (!keyOption) return false;
-      const index = items.findIndex((item, itemIndex) => keyOption(item, itemIndex) === key);
-      return index >= 0 ? selectIndexInternal(index, sessionCtx) : false;
-    },
-    refresh() {
-      widget.refresh();
-    },
-    dispose() {
-      widget.dispose();
-    },
-  };
+  return createListWidgetHandle(widget, selection, () => sessionCtx, offSessionShutdown);
 }

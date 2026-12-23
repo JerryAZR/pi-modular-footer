@@ -66,7 +66,7 @@ Useful handle methods:
 
 | Method | Purpose |
 | --- | --- |
-| `update(lines)` | Push explicit content, overriding the `content` option until `refresh()`. |
+| `update(lines)` | Push explicit content, overriding the `content` option across session transitions until `refresh()`. |
 | `refresh()` | Re-evaluate the configured `content` source with the current focus state and push it. |
 | `setFocusable(boolean)` | Change whether footer focus can land on this widget (`focus-changed` exits focus if it becomes non-focusable). |
 | `isFocused()` | Whether this widget currently has footer keyboard focus. |
@@ -76,7 +76,7 @@ Useful handle methods:
 
 - Evaluated once at `session_start`, on focus changes (when no explicit `update()` override is active), and on `refresh()`.
 - Receives `(ctx, { focused })`; callbacks `onInput`, `onFocus`, and `onWidth` receive `(value, ctx)`.
-- After `update(lines)`, focus changes still apply `focusVisual` to those explicit lines, but the `content` callback is not re-run until `refresh()` clears the override.
+- After `update(lines)`, focus changes still apply `focusVisual` to those explicit lines, but the `content` callback is not re-run until `refresh()` clears the override. An explicit override is retained across `session_shutdown`/`session_start` transitions.
 
 ## 3. Widget ids, keys, and labels
 
@@ -202,7 +202,7 @@ Run
 ```
 
 - `items` is a **flat row-major list**: it is rendered left-to-right, then wrapped into rows according to the column count (it is not an array of row arrays). Selection indices, `selectIndex`, and `renderItem(item, index)` all use this flat row-major index; reflow changes the row/column mapping while `key` preserves the selected item.
-- Cells are equal width and reflow columns/rows on `width-changed`; selection is preserved by `key`.
+- Cells are equal width and reflow columns/rows on `width-changed`; selection is preserved by `key`. An explicit `columns` count is capped to what fits the marker slot at the current width.
 - Unfocused cells all have blank reserved markers; focused selected cell shows `▶` plus `selectionEmphasis` (default `"bold"`).
 - All four arrows move inside the grid and decline at boundaries for host edge fallthrough; when the next row is partially filled, `Down` moves to that row's last available cell. `Space`/`Enter` activate; `Escape` declines to host exit.
 - Height grows with rows (no scrolling window yet).
@@ -236,7 +236,7 @@ const grid = createFooterGridWidget(pi, {
 
 ### `createVerticalListWidget`
 
-Single-column tree list using the same template/interface as the grid (`columns: 1` internally, flat row-major `items` effectively become top-to-bottom rows). Use it for vertical lists; keep the dedicated wrapper even if its formatting diverges later.
+Single-column tree list using the same template/interface as the grid (`columns: 1` internally, flat row-major `items` effectively become top-to-bottom rows). Its options omit the grid-only `columns`, `gap`, and `minCellWidth`. Use it for vertical lists; keep the dedicated wrapper even if its formatting diverges later.
 
 ```ts
 import { createVerticalListWidget } from "pi-modular-footer/api";

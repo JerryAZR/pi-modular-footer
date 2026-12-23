@@ -1,5 +1,6 @@
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import type { FooterWidgetBox, FooterWidgetKind } from "./types.ts";
+import { singleLine } from "./util.ts";
 
 export const DEFAULT_SEPARATOR = " │ ";
 
@@ -22,10 +23,6 @@ export type FooterLayoutResult = {
   boxes: FooterWidgetBox[];
 };
 
-function stripNewlines(text: string): string {
-  return text.replace(/[\r\n]+/g, " ");
-}
-
 function padToWidth(line: string, width: number): string {
   return line + " ".repeat(Math.max(0, width - visibleWidth(line)));
 }
@@ -37,7 +34,7 @@ function maxLineWidth(lines: readonly string[]): number {
 }
 
 function normalizeLines(content: readonly string[]): string[] {
-  return content.map(stripNewlines);
+  return content.map(singleLine);
 }
 
 type FlowItem = {

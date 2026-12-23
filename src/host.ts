@@ -18,6 +18,7 @@ import {
 import { isComposerFocusEntryKey, resolveFocusedComposer, type FocusedComposer } from "./composer.ts";
 import { findDirectionalTarget, type FocusDirection } from "./focus.ts";
 import { DEFAULT_SEPARATOR, layoutFooter, type LayoutWidget } from "./layout.ts";
+import { asRecord, singleLine } from "./util.ts";
 import type {
   FooterFocusChangedEvent,
   FooterInputEvent,
@@ -39,16 +40,10 @@ type WidgetRecord = {
   focusable: boolean;
 };
 
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return value && typeof value === "object" && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
-    : undefined;
-}
-
 function normalizeContent(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
   if (!value.every((line) => typeof line === "string")) return undefined;
-  return value.map((line) => line.replace(/[\r\n]+/g, " "));
+  return value.map((line) => singleLine(line));
 }
 
 function isRenderable(widget: WidgetRecord): boolean {
@@ -183,7 +178,11 @@ export class FooterHost {
     this.inFlightInput = undefined;
     const ctx = this.ctx;
     this.activeFooterToken = undefined;
-    ctx?.ui.setFooter(undefined);
+    try {
+      ctx?.ui.setFooter(undefined);
+    } catch {
+      // A stale UI context must not abort host cleanup.
+    }
     this.ctx = undefined;
     this.tui = undefined;
     this.theme = undefined;
@@ -360,9 +359,20 @@ export class FooterHost {
     }
   }
 
+  private tryEmit(channel: string, payload: unknown): boolean {
+    try {
+      this.pi.events.emit(channel, payload);
+      return true;
+    } catch {
+      // A stale host generation may have an inactive extension event API.
+      // Emitting must not break input routing or cleanup.
+      return false;
+    }
+  }
+
   private emitFocusChanged(id: string, focused: boolean): void {
     const payload: FooterFocusChangedEvent = { id, focused };
-    this.pi.events.emit(MODULAR_FOOTER_FOCUS_CHANGED, payload);
+    this.tryEmit(MODULAR_FOOTER_FOCUS_CHANGED, payload);
   }
 
   private setFocusedWidget(id: string): void {
@@ -454,7 +464,7 @@ export class FooterHost {
     this.inFlightInput = pending;
     try {
       const payload: FooterInputEvent = { id, data, token };
-      this.pi.events.emit(MODULAR_FOOTER_INPUT, payload);
+      this.tryEmit(MODULAR_FOOTER_INPUT, payload);
     } finally {
       if (this.inFlightInput === pending) this.inFlightInput = undefined;
     }
@@ -501,6 +511,11 @@ export class FooterHost {
   }
 
   private scheduleWidthNotifications(width: number): void {
+    const needsNotification = [...this.widgets.values()].some(
+      (widget) =>
+        widget.kind === "dedicated" && this.notifiedWidths.get(widget.id) !== width,
+    );
+    if (!needsNotification) return;
     this.pendingWidth = width;
     if (this.widthNotifyQueued) return;
     this.widthNotifyQueued = true;
@@ -520,7 +535,7 @@ export class FooterHost {
           id: widget.id,
           width: nextWidth,
         };
-        this.pi.events.emit(MODULAR_FOOTER_WIDTH_CHANGED, payload);
+        this.tryEmit(MODULAR_FOOTER_WIDTH_CHANGED, payload);
       }
     }, 0);
   }

@@ -8,7 +8,7 @@
  * Run with: pi -e examples/live-clock.ts
  */
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { createFooterWidget } from "../src/api.ts";
+import { createFooterWidget } from "pi-modular-footer/api";
 
 function formatTime(ctx: ExtensionContext): string {
   const now = new Date();
