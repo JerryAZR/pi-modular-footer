@@ -100,6 +100,11 @@ function setupDefaultHost() {
   const footerData = new FakeFooterData();
   const statusCallbacks: Array<(status: GitStatus | undefined) => void> = [];
   const model = { id: "model-a", provider: "ignored-provider", reasoning: true };
+  let contextUsage: { tokens: number | null; contextWindow: number; percent: number | null } = {
+    tokens: 51200,
+    contextWindow: 128000,
+    percent: 40,
+  };
 
   let footer: { render(width: number): string[]; dispose?(): void } | undefined;
   const tui = { requestRender() {}, getFocusedComponent: () => null };
@@ -110,6 +115,7 @@ function setupDefaultHost() {
       getSessionName: () => sessionName,
     },
     model,
+    getContextUsage: () => contextUsage,
     thinkingLevel: "high",
     ui: {
       theme,
@@ -151,6 +157,13 @@ function setupDefaultHost() {
       footerData.branch = next;
       for (const callback of [...footerData.branchChangeCallbacks]) callback();
     },
+    setContextUsage(next: {
+      tokens: number | null;
+      contextWindow: number;
+      percent: number | null;
+    }) {
+      contextUsage = next;
+    },
     footerData,
     resolveGitStatus(status: GitStatus | undefined) {
       const callback = statusCallbacks.shift();
@@ -175,10 +188,14 @@ test("default widgets render cwd, git state, and model with thinking level color
   const raw = env.render()[0]!;
   assert.equal(
     stripAnsi(raw).trimEnd(),
-    `${env.expectedCwd} │ main │ model-a • high`,
+    `${env.expectedCwd} │ main │ context: ████░░░░░░ 40% │ model-a • high`,
   );
   assert.ok(raw.includes(colored("muted", env.expectedCwd)));
   assert.ok(raw.includes(colored("muted", "main")));
+  assert.ok(raw.includes(colored("dim", "context:")));
+  assert.ok(raw.includes(colored("success", "████")));
+  assert.ok(raw.includes(colored("dim", "░░░░░░")));
+  assert.ok(raw.includes(colored("success", "40%")));
   assert.ok(raw.includes(colored("thinkingHigh", "model-a")));
   assert.ok(raw.includes(colored("dim", " • ")));
   assert.ok(raw.includes(colored("thinkingHigh", "high")));
@@ -219,6 +236,44 @@ test("default widgets render cwd, git state, and model with thinking level color
   assert.ok(noThinking.includes("model-b"));
   assert.ok(!noThinking.includes("•"));
   assert.ok(!noThinking.includes("medium"));
+
+  env.host.shutdown();
+});
+
+test("context widget renders a progress bar with threshold colors and unknown state", () => {
+  const env = setupDefaultHost();
+  const lineAt = (percent: number | null) => {
+    env.setContextUsage({
+      tokens: percent === null ? null : Math.round((percent / 100) * 128000),
+      contextWindow: 128000,
+      percent,
+    });
+    return env.render()[0]!;
+  };
+
+  let line = lineAt(40);
+  assert.ok(stripAnsi(line).includes("context: ████░░░░░░ 40%"));
+  assert.ok(line.includes(colored("success", "████")));
+  assert.ok(line.includes(colored("success", "40%")));
+
+  line = lineAt(50);
+  assert.ok(stripAnsi(line).includes("context: █████░░░░░ 50%"));
+  assert.ok(line.includes(colored("warning", "█████")));
+  assert.ok(line.includes(colored("warning", "50%")));
+
+  line = lineAt(76);
+  assert.ok(stripAnsi(line).includes("context: ████████░░ 76%"));
+  assert.ok(line.includes(colored("error", "████████")));
+  assert.ok(line.includes(colored("error", "76%")));
+
+  const unknown = lineAt(null);
+  assert.ok(stripAnsi(unknown).includes("context: ░░░░░░░░░░ ?"));
+  assert.ok(unknown.includes(colored("muted", "?")));
+
+  env.setContextUsage({ tokens: 51200, contextWindow: 128000, percent: 40 });
+  env.fakePi.emit("message_end", { type: "message_end" }, env.ctx);
+  line = env.render()[0]!;
+  assert.ok(line.includes(colored("success", "40%")));
 
   env.host.shutdown();
 });

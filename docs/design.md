@@ -74,8 +74,9 @@ The split keeps layout, focus geometry, and input routing testable without TUI o
 - Implemented default keys (`src/defaults.ts`):
   - `cwd`: home-shortened cwd, `muted`.
   - `git`: branch plus dirty (`*`), conflict (`!`), and ahead/behind (`↑n`/`↓n`) markers from `footerData.getGitBranch()` and asynchronous `git status --porcelain=v2 --branch`; clean `success`, dirty/detached `warning`, conflict `error`, unknown `muted`. Refreshed on branch changes and tool/turn/agent/bash events.
+  - `context`: `context:` label, a 10-cell filled/empty progress bar, and rounded percentage from `ctx.getContextUsage()` (falling back to `ctx.model.contextWindow`); green `success` below 50%, yellow `warning` from 50% through 75%, red `error` above 75%; unknown percentage shows an empty bar and `?`; hidden without a context window. Refreshed on message/tool/turn/agent/compaction/tree/context-edit events and every render sync.
   - `model`: model id plus thinking level (`<id> • <level>`, or `thinking off`; model id alone for non-reasoning models), colored with Pi's `thinkingOff`…`thinkingMax` palette; provider prefix is omitted.
-- Remaining planned built-ins (context meter, extension statuses, etc.) will use the same keyed mechanism.
+- Remaining planned built-ins (extension statuses, etc.) will use the same keyed mechanism.
 
 ## Width notifications
 

@@ -295,8 +295,16 @@ export class FooterHost {
     };
     on("model_select", refreshState);
     on("thinking_level_select", refreshState);
+    for (const event of ["message_end", "session_compact", "session_tree", "context_edit"]) {
+      on(event, refreshState);
+    }
+    const refreshActivity = (_event: unknown, ctx?: ExtensionContext) => {
+      if (ctx) this.ctx = ctx;
+      this.syncDefaultWidgets(true);
+      this.refreshGitStatus();
+    };
     for (const event of ["tool_result", "turn_end", "agent_end", "user_bash"]) {
-      on(event, () => this.refreshGitStatus());
+      on(event, refreshActivity);
     }
   }
 

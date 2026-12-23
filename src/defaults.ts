@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import type { ExtensionContext, Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
 
-export type DefaultWidgetKey = "cwd" | "git" | "model";
+export type DefaultWidgetKey = "cwd" | "git" | "context" | "model";
 
 export type DefaultWidgetDefinition = {
   key: DefaultWidgetKey;
@@ -14,8 +14,11 @@ export type DefaultWidgetDefinition = {
 export const DEFAULT_WIDGETS: readonly DefaultWidgetDefinition[] = [
   { key: "cwd", id: "modular-footer.cwd", label: "cwd", kind: "flow" },
   { key: "git", id: "modular-footer.git", label: "git state", kind: "flow" },
+  { key: "context", id: "modular-footer.context", label: "context", kind: "flow" },
   { key: "model", id: "modular-footer.model", label: "model and thinking", kind: "flow" },
 ];
+
+const CONTEXT_BAR_WIDTH = 10;
 
 export type ThinkingColorToken =
   | "thinkingOff"
@@ -123,6 +126,41 @@ export function formatCwdWidget(theme: Theme, cwd: string | undefined): string[]
   return [theme.fg("muted", formatCwdForFooter(cwd, home))];
 }
 
+export type ContextUsageLike = {
+  tokens?: number | null;
+  contextWindow?: number;
+  percent?: number | null;
+};
+
+export function formatContextWidget(
+  theme: Theme,
+  usage: ContextUsageLike | undefined,
+  fallbackContextWindow: number | undefined,
+): string[] {
+  const contextWindow = usage?.contextWindow ?? fallbackContextWindow ?? 0;
+  if (!Number.isFinite(contextWindow) || contextWindow <= 0) return [];
+
+  const label = theme.fg("dim", "context:");
+  const percent = usage?.percent;
+  if (percent === null || percent === undefined || !Number.isFinite(percent)) {
+    return [
+      `${label} ${theme.fg("dim", "░".repeat(CONTEXT_BAR_WIDTH))} ${theme.fg("muted", "?")}`,
+    ];
+  }
+
+  const clamped = Math.max(0, Math.min(100, percent));
+  const filled = Math.max(
+    0,
+    Math.min(CONTEXT_BAR_WIDTH, Math.round((clamped / 100) * CONTEXT_BAR_WIDTH)),
+  );
+  const color: ThemeColor = percent > 75 ? "error" : percent >= 50 ? "warning" : "success";
+  const bar =
+    theme.fg(color, "█".repeat(filled)) +
+    theme.fg("dim", "░".repeat(CONTEXT_BAR_WIDTH - filled));
+  const value = `${Math.round(percent)}%`;
+  return [`${label} ${bar} ${theme.fg(color, value)}`];
+}
+
 export function formatModelWidget(
   theme: Theme,
   modelId: string | undefined,
@@ -178,6 +216,12 @@ export function renderDefaultWidget(
       return formatCwdWidget(theme, ctx.cwd);
     case "git":
       return formatGitWidget(theme, branch, gitStatus);
+    case "context":
+      return formatContextWidget(
+        theme,
+        typeof ctx.getContextUsage === "function" ? ctx.getContextUsage() : undefined,
+        ctx.model?.contextWindow,
+      );
     case "model":
       return formatModelWidget(
         theme,
