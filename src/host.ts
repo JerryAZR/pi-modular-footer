@@ -196,9 +196,8 @@ export class FooterHost {
       this.notifiedWidths.clear();
       this.detachBranchWatcher();
       if (this.defaultsEnabled) {
-        const onBranchChange = footerData?.onBranchChange;
-        if (typeof onBranchChange === "function") {
-          const off = onBranchChange(() => {
+        if (footerData && typeof footerData.onBranchChange === "function") {
+          const off = footerData.onBranchChange(() => {
             this.gitStatus = undefined;
             this.syncDefaultWidgets(false);
             this.refreshGitStatus();

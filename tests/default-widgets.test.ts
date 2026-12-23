@@ -78,17 +78,26 @@ function setupDefaultHost() {
   };
 
   let sessionName = "Work title";
-  let branch: string | null = "main";
-  const branchCallbacks = new Set<() => void>();
-  const footerData = {
-    getGitBranch: () => branch,
+  // Mirrors Pi's FooterDataProvider: methods use `this`, so calling an extracted
+  // callback without its receiver must fail.
+  class FakeFooterData {
+    readonly branchChangeCallbacks = new Set<() => void>();
+    branch: string | null = "main";
+    getGitBranch() {
+      return this.branch;
+    }
     onBranchChange(callback: () => void) {
-      branchCallbacks.add(callback);
-      return () => branchCallbacks.delete(callback);
-    },
-    getExtensionStatuses: () => new Map<string, string>(),
-    getAvailableProviderCount: () => 1,
-  };
+      this.branchChangeCallbacks.add(callback);
+      return () => this.branchChangeCallbacks.delete(callback);
+    }
+    getExtensionStatuses() {
+      return new Map<string, string>();
+    }
+    getAvailableProviderCount() {
+      return 1;
+    }
+  }
+  const footerData = new FakeFooterData();
   const statusCallbacks: Array<(status: GitStatus | undefined) => void> = [];
   const model = { id: "model-a", provider: "ignored-provider", reasoning: true };
 
@@ -139,9 +148,10 @@ function setupDefaultHost() {
       sessionName = name;
     },
     setBranch(next: string | null) {
-      branch = next;
-      for (const callback of [...branchCallbacks]) callback();
+      footerData.branch = next;
+      for (const callback of [...footerData.branchChangeCallbacks]) callback();
     },
+    footerData,
     resolveGitStatus(status: GitStatus | undefined) {
       const callback = statusCallbacks.shift();
       assert.ok(callback, "expected a pending git status read");
