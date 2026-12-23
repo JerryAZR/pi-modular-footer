@@ -44,6 +44,8 @@ The split keeps layout, focus geometry, and input routing testable without TUI o
 - Newlines inside a pushed line are normalized to spaces; content is line-array only.
 - **Providers own interaction state and appearance**, including selection highlights, focus styling, and toggles. The host does not impose focus chrome. When focus changes, the host emits `focus-changed` and the provider re-pushes content if its appearance depends on focus.
 - Consequence: the host remains generic — any extension can render arbitrary text UI — at the cost of not being able to restyle widget content itself.
+- **Focus styling must be width-stable** (zero-width ANSI style changes or fixed-width marker swaps; no visible-width or line-count changes on focus). Layout boxes are derived from content, so width-changing focus styling reflows rows and moves navigation targets mid-focus.
+- **Default focus visual in the client helper:** reverse video (SGR 7/27, the standard app-side approximation of terminal selection highlighting; actual terminal selection colors are terminal-configured and not queryable by the app). It is zero-width and ANSI-reset aware (reverse is re-applied after embedded SGR resets). Providers can override it via `focusVisual`, or receive `{ focused }` in the `content` callback and render their own focus styling (passing an identity `focusVisual` to disable the default). The host itself draws no focus chrome.
 
 ## Layout model
 

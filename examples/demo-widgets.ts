@@ -4,40 +4,35 @@
  * Enter footer focus with Alt+Down while the composer is focused (or plain Down
  * when the composer is empty and no autocomplete is open). Navigate with arrow
  * keys; press Space on a focused widget to print its label; Escape exits footer
- * focus.
+ * focus. Focused widgets use the client helper's default inverse focus visual.
  *
  * Run with: pi -e examples/demo-widgets.ts
  */
-import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionContext, ThemeBg, ThemeColor } from "@earendil-works/pi-coding-agent";
 import { matchesKey } from "@earendil-works/pi-tui";
-import { createFooterWidget, type FooterWidgetHandle } from "../src/api.ts";
+import { createFooterWidget } from "../src/api.ts";
 
 function addPrintWidget(
   pi: ExtensionAPI,
-  options: { id: string; label: string; kind: "flow" | "dedicated" },
+  options: {
+    id: string;
+    label: string;
+    kind: "flow" | "dedicated";
+    fg: ThemeColor;
+    bg: ThemeBg;
+  },
 ): void {
   let ctx: ExtensionContext | undefined;
-  let focused = false;
-  let widget: FooterWidgetHandle;
 
-  const render = () => {
-    if (!ctx) return [options.label];
-    const theme = ctx.ui.theme;
-    return [focused ? theme.fg("accent", `[${options.label}]`) : theme.fg("dim", options.label)];
-  };
-
-  widget = createFooterWidget(pi, {
+  createFooterWidget(pi, {
     id: options.id,
     kind: options.kind,
     label: options.label,
     focusable: true,
     content: (sessionCtx) => {
       ctx = sessionCtx;
-      return render();
-    },
-    onFocus: (next) => {
-      focused = next;
-      widget.update(render());
+      const theme = sessionCtx.ui.theme;
+      return [theme.bg(options.bg, theme.fg(options.fg, options.label))];
     },
     onInput: (data) => {
       if (!matchesKey(data, "space")) return false;
@@ -55,13 +50,29 @@ export default function (pi: ExtensionAPI): void {
     focusable: false,
   });
 
-  for (const label of ["A", "B", "C", "D", "E", "F"]) {
-    addPrintWidget(pi, { id: `demo.print.${label.toLowerCase()}`, label: `print widget ${label}`, kind: "flow" });
+  const printWidgets: Array<{ label: string; fg: ThemeColor; bg: ThemeBg }> = [
+    { label: "A", fg: "accent", bg: "selectedBg" },
+    { label: "B", fg: "success", bg: "toolSuccessBg" },
+    { label: "C", fg: "warning", bg: "toolPendingBg" },
+    { label: "D", fg: "error", bg: "toolErrorBg" },
+    { label: "E", fg: "text", bg: "userMessageBg" },
+    { label: "F", fg: "accent", bg: "customMessageBg" },
+  ];
+  for (const printWidget of printWidgets) {
+    addPrintWidget(pi, {
+      id: `demo.print.${printWidget.label.toLowerCase()}`,
+      label: `print widget ${printWidget.label}`,
+      kind: "flow",
+      fg: printWidget.fg,
+      bg: printWidget.bg,
+    });
   }
 
   addPrintWidget(pi, {
     id: "demo.print.dedicated",
     label: "print widget dedicated",
     kind: "dedicated",
+    fg: "accent",
+    bg: "selectedBg",
   });
 }

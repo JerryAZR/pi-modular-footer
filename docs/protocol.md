@@ -134,8 +134,12 @@ const widget = createFooterWidget(pi, {
   id: "my-extension.model",
   kind: "flow",
   label: "Model",
-  content: (ctx) => [`${ctx.ui.theme.fg("dim", "model:")} ${ctx.ui.theme.fg("accent", ctx.model?.id ?? "none")}`],
-  onFocus: (focused) => { /* re-push content via widget.update(...) if focus changes styling */ },
+  content: (ctx, state) => [
+    `${ctx.ui.theme.fg("dim", "model:")} ${ctx.ui.theme.fg("accent", ctx.model?.id ?? "none")}`,
+  ],
+  // Optional: focusVisual defaults to reverse video (zero-width, "selected" look).
+  // Return lines unchanged to render focus styling inside content(ctx, { focused }).
+  // focusVisual: (lines) => lines,
   onInput: (data) => {
     if (!matchesKey(data, "space")) return false; // reject -> host handles navigation
     // ...whitelisted key action...
@@ -146,9 +150,10 @@ widget.update(["new content"]);
 ```
 
 - Calls `installModularFooter(pi)`.
-- Handles `session_start` registration (resolving function content with ctx), `session_shutdown` unregistration, and event filtering by `id`.
+- Handles `session_start` registration (resolving function content with `ctx` and `{ focused }`), `session_shutdown` unregistration, and event filtering by `id`.
+- Focus changes re-evaluate content and push an update automatically. The default `focusVisual` applies SGR reverse video to the focused widget's lines (width-stable; re-applied after embedded ANSI resets). Providers override with `focusVisual` or render their own focus styling based on `state.focused` (use `focusVisual: (lines) => lines` to disable the default). Focus styling must not change visible width or line count.
 - `onInput` defaults to rejecting all keys; return `true` to handle, `false`/`undefined` to emit `unhandled-input` synchronously.
-- `onFocus` and `onWidth` receive focus/width events for this widget.
+- `onFocus` and `onWidth` receive focus/width events for this widget (`onFocus` fires after the automatic content update).
 - `update(content)` before `session_start` is held and used at registration.
 
 ## Provider checklist

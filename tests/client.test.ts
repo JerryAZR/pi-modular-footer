@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { matchesKey } from "@earendil-works/pi-tui";
+import { matchesKey, visibleWidth } from "@earendil-works/pi-tui";
 import { FakeEvents, KEYS, makeComposer } from "./helpers/host-harness.ts";
 import { createFooterWidget } from "../src/client.ts";
 
@@ -91,11 +91,15 @@ test("createFooterWidget manages lifecycle, focus, input whitelisting, and updat
   });
 
   await fakePi.emit("session_start", {}, env.ctx);
-  assert.equal(env.render(40)[0]?.trimEnd(), "print test");
+  const unfocusedLine = env.render(40)[0]!;
+  assert.equal(unfocusedLine.trimEnd(), "print test");
 
   // Alt+Down enters footer focus on the first focusable widget.
   assert.deepEqual(env.send(KEYS.altDown), { consume: true });
   assert.deepEqual(focusEvents, [true]);
+  const focusedLine = env.render(40)[0]!;
+  assert.match(focusedLine, /\x1b\[7m/);
+  assert.equal(visibleWidth(focusedLine), visibleWidth(unfocusedLine));
 
   // Space is whitelisted by onInput.
   assert.deepEqual(env.send(KEYS.space), { consume: true });
@@ -105,10 +109,54 @@ test("createFooterWidget manages lifecycle, focus, input whitelisting, and updat
   // Unhandled keys are declined synchronously so the host can handle Escape.
   assert.deepEqual(env.send(KEYS.escape), { consume: true });
   assert.deepEqual(focusEvents, [true, false]);
+  assert.equal(env.render(40)[0]?.trimEnd(), "print test");
 
   widget.update(["updated"]);
   assert.equal(env.render(40)[0]?.trimEnd(), "updated");
 
   await fakePi.emit("session_shutdown", {});
   assert.equal(env.footer, undefined);
+});
+
+test("content receives focus state and providers can override the focus visual", async () => {
+  const events = new FakeEvents();
+  const fakePi = makeFakePi(events);
+  const env = makeCtx();
+
+  createFooterWidget(fakePi.pi, {
+    id: "test.override",
+    kind: "flow",
+    focusable: true,
+    content: (_ctx, state) => [state.focused ? "F" : "U"],
+    focusVisual: (lines) => lines,
+  });
+
+  await fakePi.emit("session_start", {}, env.ctx);
+  assert.equal(env.render(40)[0]?.trimEnd(), "U");
+  env.send(KEYS.altDown);
+  assert.equal(env.render(40)[0]?.trimEnd(), "F");
+  env.send(KEYS.escape);
+  assert.equal(env.render(40)[0]?.trimEnd(), "U");
+  await fakePi.emit("session_shutdown", {});
+});
+
+test("default inverse visual is reapplied after embedded ANSI resets", async () => {
+  const events = new FakeEvents();
+  const fakePi = makeFakePi(events);
+  const env = makeCtx();
+
+  createFooterWidget(fakePi.pi, {
+    id: "test.styled",
+    kind: "flow",
+    focusable: true,
+    content: ["\x1b[31mred\x1b[0m tail"],
+  });
+
+  await fakePi.emit("session_start", {}, env.ctx);
+  const unfocusedLine = env.render(60)[0]!;
+  env.send(KEYS.altDown);
+  const focusedLine = env.render(60)[0]!;
+  assert.match(focusedLine, /\x1b\[0m\x1b\[7m/);
+  assert.equal(visibleWidth(focusedLine), visibleWidth(unfocusedLine));
+  await fakePi.emit("session_shutdown", {});
 });

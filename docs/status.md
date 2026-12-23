@@ -8,7 +8,7 @@
 - `width-changed` notifications for dedicated widgets only (footer width, batched after render, deduped per widget).
 - Keyboard interactivity: footer focus entry via Alt+Down and conservative plain Down (empty composer, no autocomplete) only when a focusable rendered widget exists; modal key consumption; widget-first `input` routing with synchronous `unhandled-input` fallback; directional navigation (Left/Right within row, Up/Down between adjacent rows); Escape exit after decline; focus exits when the focused widget disappears/becomes non-focusable/empty.
 - `focus-changed` emission on entry, move, exit, and disappearance.
-- Minimal provider client helper (`createFooterWidget`) with automatic lifecycle, event filtering, default input rejection, focus/width/input subscriptions.
+- Minimal provider client helper (`createFooterWidget`) with automatic lifecycle, event filtering, default input rejection, focus/width/input subscriptions, `{ focused }` content state, and width-stable default inverse focus visual (overridable via `focusVisual`).
 - Public API entry (`pi-modular-footer/api`) exporting constants, types, `installModularFooter`, and `createFooterWidget`.
 - `getWidgetBoxes()` on the host.
 - Tests: layout, directional focus geometry, host focus/input routing, registry key/override, install claims, client helper.
