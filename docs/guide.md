@@ -110,10 +110,12 @@ The host automatically registers these non-focusable default flow widgets (hidde
 | --- | --- | --- |
 | `cwd` | Home-shortened current directory (`~/project`) | `muted` |
 | `git` | Branch name with `*` dirty, `!` conflict, and `↑n`/`↓n` ahead/behind markers | clean `success` (green), dirty/detached `warning` (yellow), conflict `error` (red), status unknown `muted` |
-| `context` | `context:` label, 10-cell `━` progress line (filled portion colored, unfilled portion `dim`), rounded percentage, and compact used/cap tokens (e.g. `40% 51.2K/128K`); unknown usage shows an unfilled line and `?/cap` (for example after compaction); hidden without a context window | `<50%` `success` (green), `50–75%` `warning` (yellow), `>75%` `error` (red); unfilled track and label `dim`; token counts `muted` |
 | `model` | `<model-id> • <thinking-level>` (for non-reasoning models only the model id; off is `thinking off`); never includes the provider | Both parts use Pi's thinking-level palette (`thinkingOff` … `thinkingMax`), matching the editor border; bullet is `dim` |
+| `context` | `context:` label, 10-cell `━` progress line (filled portion colored, unfilled portion `dim`), rounded percentage, and compact used/cap tokens (e.g. `40% 51.2K/128K`); unknown usage shows an unfilled line and `?/cap` (for example after compaction); hidden without a context window | `<50%` `success` (green), `50–75%` `warning` (yellow), `>75%` `error` (red); unfilled track and label `dim`; token counts `muted` |
 
-Default widgets are ordinary keyed registry entries: to replace one, register a widget with the same `key` and `override: true` (without `override`, the registration is rejected with a diagnostics warning). The host registers them during session startup before normal provider helper registrations; if a provider has already claimed a key earlier, the default yields to that widget instead of replacing it.
+Default widgets are registered in the deterministic order `cwd`, `git`, `model`, `context` (rendered left-to-right in flow). Within one extension, provider widgets also render in their registration order, since the host uses insertion-ordered storage; ordering across differing extensions is still not a contract.
+
+Default widgets are ordinary keyed registry entries: to replace one, register a widget with the same `key` and `override: true` (without `override`, the registration is rejected with a diagnostics warning). Overriding keeps the replaced widget's slot position. The host registers defaults during session startup before normal provider helper registrations; if a provider has already claimed a key earlier, the default yields to that widget instead of replacing it.
 
 ## 4. Flow vs. dedicated widgets
 
