@@ -13,6 +13,7 @@ export type GridWidgetOptions<T> = {
   label?: string;
   /** Optional title line; without it the template renders a "┌───" cap line. */
   title?: string;
+  /** Flat, row-major item list: rendered left-to-right, wrapped into rows by column count. */
   items?: readonly T[];
   /** Stable item identity for preserving selection across setItems/reflow. Defaults to index. */
   key?: (item: T, index: number) => string | number;
@@ -20,7 +21,7 @@ export type GridWidgetOptions<T> = {
   renderItem: (item: T, index: number) => string;
   onActivate?: (item: T, index: number, ctx: ExtensionContext) => void;
   onSelectionChange?: (item: T, index: number, ctx: ExtensionContext) => void;
-  /** "auto" computes columns from minCellWidth; a number fixes columns (1 = vertical list). */
+  /** "auto" computes columns from minCellWidth; a number fixes columns (1 = vertical list). Rows are chunks of this size over the flat row-major `items` list. */
   columns?: "auto" | number;
   /** Minimum equal cell width for auto columns, including the marker slot. Default 12. */
   minCellWidth?: number;

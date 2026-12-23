@@ -201,6 +201,7 @@ Run
 └─   docs       release       clean
 ```
 
+- `items` is a **flat row-major list**: it is rendered left-to-right, then wrapped into rows according to the column count (it is not an array of row arrays). Selection indices, `selectIndex`, and `renderItem(item, index)` all use this flat row-major index; reflow changes the row/column mapping while `key` preserves the selected item.
 - Cells are equal width and reflow columns/rows on `width-changed`; selection is preserved by `key`.
 - Unfocused cells all have blank reserved markers; focused selected cell shows `▶` plus `selectionEmphasis` (default `"bold"`).
 - All four arrows move inside the grid and decline at boundaries for host edge fallthrough; when the next row is partially filled, `Down` moves to that row's last available cell. `Space`/`Enter` activate; `Escape` declines to host exit.
@@ -235,7 +236,7 @@ const grid = createFooterGridWidget(pi, {
 
 ### `createVerticalListWidget`
 
-Single-column tree list using the same template/interface as the grid (`columns: 1` internally). Use it for vertical lists; keep the dedicated wrapper even if its formatting diverges later.
+Single-column tree list using the same template/interface as the grid (`columns: 1` internally, flat row-major `items` effectively become top-to-bottom rows). Use it for vertical lists; keep the dedicated wrapper even if its formatting diverges later.
 
 ```ts
 import { createVerticalListWidget } from "pi-modular-footer/api";
