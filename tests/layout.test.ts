@@ -59,6 +59,18 @@ test("flow rows support multi-line items without assuming height 1", () => {
   assert.equal(result.boxes[1]?.height, 1);
 });
 
+test("non-finite and non-positive widths produce empty layouts", () => {
+  for (const width of [0, -5, Number.NaN, Number.POSITIVE_INFINITY]) {
+    const result = layoutFooter({
+      width,
+      flow: [{ id: "a", kind: "flow", content: ["A"] }],
+      dedicated: [{ id: "b", kind: "dedicated", content: ["B"] }],
+      separator: DEFAULT_SEPARATOR,
+    });
+    assert.deepEqual(result, { lines: [], boxes: [] });
+  }
+});
+
 test("styled and wide content is measured/truncated by visible width", () => {
   const red = "\x1b[31m";
   const reset = "\x1b[0m";

@@ -25,6 +25,18 @@ export class FakeEvents {
   }
 }
 
+/** Distinct per-extension wrapper over one shared event bus, matching real pi. */
+export function wrapEvents(events: FakeEvents) {
+  return {
+    emit(channel: string, data: unknown) {
+      events.emit(channel, data);
+    },
+    on(channel: string, handler: (data: unknown) => void) {
+      return events.on(channel, handler);
+    },
+  };
+}
+
 export type FakeComposer = {
   handleInput(data: string): void;
   getText(): string;

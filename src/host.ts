@@ -74,8 +74,11 @@ export class FooterHost {
   private notifiedWidths = new Map<string, number>();
   private warned = new Set<string>();
   private renderQueued = false;
+  private renderTimer?: ReturnType<typeof setTimeout>;
   private widthNotifyQueued = false;
+  private widthNotifyTimer?: ReturnType<typeof setTimeout>;
   private pendingWidth: number | undefined;
+  private activeFooterToken?: object;
   private listening = false;
   private busUnsubscribers: Array<() => void> = [];
   private terminalInputUnsubscribe?: () => void;
@@ -104,8 +107,9 @@ export class FooterHost {
   /** Stop listening and clear state. Used when a stopped host is replaced on reload. */
   retire(): void {
     this.leaveFooterFocus();
-    this.terminalInputUnsubscribe?.();
-    this.terminalInputUnsubscribe = undefined;
+    this.detachTerminalInput();
+    this.clearTimers();
+    this.activeFooterToken = undefined;
     for (const unsubscribe of this.busUnsubscribers) unsubscribe();
     this.busUnsubscribers = [];
     this.listening = false;
@@ -117,20 +121,28 @@ export class FooterHost {
     this.notifiedWidths.clear();
     this.lastBoxes = [];
     this.inFlightInput = undefined;
+    this.warned.clear();
   }
 
   start(ctx: ExtensionContext): void {
     this.listen();
     this.ctx = ctx;
-    if (!ctx.hasUI) return;
-
-    this.terminalInputUnsubscribe?.();
-    this.terminalInputUnsubscribe = undefined;
-    if (typeof ctx.ui.onTerminalInput === "function") {
-      this.terminalInputUnsubscribe = ctx.ui.onTerminalInput((data) => this.handleTerminalInput(data));
+    if (!ctx.hasUI) {
+      this.leaveFooterFocus();
+      this.detachTerminalInput();
+      this.clearTimers();
+      this.activeFooterToken = undefined;
+      this.tui = undefined;
+      this.theme = undefined;
+      this.footerData = undefined;
+      this.lastBoxes = [];
+      return;
     }
 
+    this.detachTerminalInput();
     ctx.ui.setFooter((tui, theme, footerData) => {
+      const token = {};
+      this.activeFooterToken = token;
       this.tui = tui;
       this.theme = theme;
       this.footerData = footerData;
@@ -141,22 +153,32 @@ export class FooterHost {
           // The layout is recomputed from cached pushed content on every render.
         },
         dispose: () => {
-          if (this.tui !== tui) return;
+          if (this.activeFooterToken !== token) return;
+          this.activeFooterToken = undefined;
           this.leaveFooterFocus();
+          this.clearTimers();
           this.tui = undefined;
           this.theme = undefined;
           this.footerData = undefined;
+          this.lastBoxes = [];
+          this.notifiedWidths.clear();
+          this.detachTerminalInput();
         },
       };
     });
+
+    if (typeof ctx.ui.onTerminalInput === "function") {
+      this.terminalInputUnsubscribe = ctx.ui.onTerminalInput((data) => this.handleTerminalInput(data));
+    }
   }
 
   shutdown(): void {
     this.leaveFooterFocus();
-    this.terminalInputUnsubscribe?.();
-    this.terminalInputUnsubscribe = undefined;
+    this.detachTerminalInput();
+    this.clearTimers();
     this.inFlightInput = undefined;
     const ctx = this.ctx;
+    this.activeFooterToken = undefined;
     ctx?.ui.setFooter(undefined);
     this.ctx = undefined;
     this.tui = undefined;
@@ -169,6 +191,25 @@ export class FooterHost {
     // Event listeners stay registered across session transitions: extension load
     // order is not guaranteed, so providers re-register on session_start and the
     // host must keep listening. retire() unsubscribes when this host is replaced.
+  }
+
+  private detachTerminalInput(): void {
+    this.terminalInputUnsubscribe?.();
+    this.terminalInputUnsubscribe = undefined;
+  }
+
+  private clearTimers(): void {
+    if (this.renderTimer !== undefined) {
+      clearTimeout(this.renderTimer);
+      this.renderTimer = undefined;
+    }
+    this.renderQueued = false;
+    if (this.widthNotifyTimer !== undefined) {
+      clearTimeout(this.widthNotifyTimer);
+      this.widthNotifyTimer = undefined;
+    }
+    this.widthNotifyQueued = false;
+    this.pendingWidth = undefined;
   }
 
   /** Rendered boxes from the most recent frame, in footer-local coordinates. */
@@ -229,6 +270,11 @@ export class FooterHost {
       return;
     }
 
+    const replacesFocused =
+      this.focusedWidgetId !== undefined &&
+      conflicts.some((widget) => widget.id === this.focusedWidgetId);
+    if (replacesFocused) this.leaveFooterFocus();
+
     const record = this.createRecord(payload, content);
     if (conflicts.length > 0) {
       // Replace at the first conflicting slot so key overrides keep layout position.
@@ -285,8 +331,9 @@ export class FooterHost {
       if (typeof payload?.id === "string") id = payload.id;
     }
     if (!id) return;
-    if (!this.widgets.delete(id)) return;
+    if (!this.widgets.has(id)) return;
     if (this.focusedWidgetId === id) this.leaveFooterFocus();
+    this.widgets.delete(id);
     this.notifiedWidths.delete(id);
     this.invalidate();
   }
@@ -344,6 +391,13 @@ export class FooterHost {
   }
 
   private handleTerminalInput(data: string): { consume?: boolean } | undefined {
+    // Footer focus is modal only over the composer. If TUI focus moved to an
+    // overlay/dialog (e.g. opened from a widget action), yield focus and let the
+    // key reach the new focus owner.
+    if (this.footerFocused && !this.getFocusedComposer()) {
+      this.leaveFooterFocus();
+      return undefined;
+    }
     // Raw terminal input listeners run before pi-tui filters key-release events.
     // Ignore releases so a press is never actioned twice (Kitty keyboard protocol).
     if (isKeyRelease(data)) {
@@ -425,7 +479,8 @@ export class FooterHost {
   private invalidate(): void {
     if (!this.tui || this.renderQueued) return;
     this.renderQueued = true;
-    setTimeout(() => {
+    this.renderTimer = setTimeout(() => {
+      this.renderTimer = undefined;
       this.renderQueued = false;
       this.tui?.requestRender();
     }, 0);
@@ -435,7 +490,8 @@ export class FooterHost {
     this.pendingWidth = width;
     if (this.widthNotifyQueued) return;
     this.widthNotifyQueued = true;
-    setTimeout(() => {
+    this.widthNotifyTimer = setTimeout(() => {
+      this.widthNotifyTimer = undefined;
       this.widthNotifyQueued = false;
       const nextWidth = this.pendingWidth;
       this.pendingWidth = undefined;
@@ -456,8 +512,12 @@ export class FooterHost {
   }
 
   private render(width: number): string[] {
-    const safeWidth = Math.max(0, Math.floor(width));
-    if (safeWidth <= 0) return [];
+    const safeWidth = Number.isFinite(width) ? Math.max(0, Math.floor(width)) : 0;
+    if (safeWidth <= 0) {
+      this.lastBoxes = [];
+      if (this.footerFocused) this.leaveFooterFocus();
+      return [];
+    }
     const flow: LayoutWidget[] = [];
     const dedicated: LayoutWidget[] = [];
     for (const widget of this.widgets.values()) {

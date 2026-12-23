@@ -15,7 +15,7 @@
  *
  * Run with: pi -e examples/demo-widgets.ts
  */
-import type { ExtensionAPI, ExtensionContext, Theme, ThemeBg, ThemeColor } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, Theme, ThemeBg, ThemeColor } from "@earendil-works/pi-coding-agent";
 import { matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import { createFooterWidget, type FooterWidgetHandle } from "../src/api.ts";
 
@@ -61,21 +61,18 @@ function addPrintWidget(
     bg: ThemeBg;
   },
 ): void {
-  let ctx: ExtensionContext | undefined;
-
   createFooterWidget(pi, {
     id: options.id,
     kind: options.kind,
     label: options.label,
     focusable: true,
-    content: (sessionCtx) => {
-      ctx = sessionCtx;
-      const theme = sessionCtx.ui.theme;
+    content: (ctx) => {
+      const theme = ctx.ui.theme;
       return [theme.bg(options.bg, theme.fg(options.fg, options.label))];
     },
-    onInput: (data) => {
+    onInput: (data, ctx) => {
       if (!matchesKey(data, "space")) return false;
-      ctx?.ui.notify(`print ${options.label}`, "info");
+      ctx.ui.notify(`print ${options.label}`, "info");
       return true;
     },
   });
@@ -84,19 +81,13 @@ function addPrintWidget(
 /** Horizontal list: a 1×N grid rendered as a single-line flow widget. */
 function addFlowList(pi: ExtensionAPI): void {
   const items = makeItems("list", 6);
-  let ctx: ExtensionContext | undefined;
-  let focused = false;
   let selected = 0;
 
-  const render = (theme: Theme): string[] => [
+  const render = (theme: Theme, focused: boolean): string[] => [
     items
       .map((item, index) => styleCell(theme, item, focused && index === selected))
       .join("  "),
   ];
-
-  const draw = () => {
-    if (ctx) widget.update(render(ctx.ui.theme));
-  };
 
   const widget: FooterWidgetHandle = createFooterWidget(pi, {
     id: "demo.list",
@@ -105,30 +96,22 @@ function addFlowList(pi: ExtensionAPI): void {
     focusable: true,
     // Highlight the selected element ourselves; skip whole-widget inverse.
     focusVisual: (lines) => lines,
-    content: (sessionCtx, state) => {
-      ctx = sessionCtx;
-      focused = state.focused;
-      return render(sessionCtx.ui.theme);
-    },
-    onFocus: (nextFocused) => {
-      focused = nextFocused;
-      draw();
-    },
-    onInput: (data) => {
+    content: (ctx, state) => render(ctx.ui.theme, state.focused),
+    onInput: (data, ctx) => {
       if (matchesKey(data, "left")) {
         if (selected === 0) return false; // edge fallthrough to host
         selected--;
-        draw();
+        widget.refresh();
         return true;
       }
       if (matchesKey(data, "right")) {
         if (selected === items.length - 1) return false;
         selected++;
-        draw();
+        widget.refresh();
         return true;
       }
       if (matchesKey(data, "space") || matchesKey(data, "enter")) {
-        ctx?.ui.notify(`print ${items[selected]!.label}`, "info");
+        ctx.ui.notify(`print ${items[selected]!.label}`, "info");
         return true;
       }
       return false;
@@ -141,15 +124,13 @@ function addResponsiveGrid(pi: ExtensionAPI): void {
   const items = makeItems("grid", 12);
   const gap = 2;
   const minCellWidth = 12;
-  let ctx: ExtensionContext | undefined;
-  let focused = false;
   let width: number | undefined;
   let selected = 0;
 
   const getColumns = (footerWidth: number): number =>
     Math.max(1, Math.min(items.length, Math.floor((footerWidth + gap) / (minCellWidth + gap))));
 
-  const render = (theme: Theme): string[] => {
+  const render = (theme: Theme, focused: boolean): string[] => {
     if (width === undefined) return [];
     const cols = getColumns(width);
     const available = Math.max(1, width - gap * (cols - 1));
@@ -177,59 +158,46 @@ function addResponsiveGrid(pi: ExtensionAPI): void {
     return lines;
   };
 
-  const draw = () => {
-    if (!ctx || width === undefined) return;
-    widget.update(render(ctx.ui.theme));
-  };
-
   const widget: FooterWidgetHandle = createFooterWidget(pi, {
     id: "demo.grid",
     kind: "dedicated",
     label: "demo grid",
     focusable: true,
     focusVisual: (lines) => lines,
-    content: (sessionCtx, state) => {
-      ctx = sessionCtx;
-      focused = state.focused;
-      return render(sessionCtx.ui.theme);
-    },
-    onFocus: (nextFocused) => {
-      focused = nextFocused;
-      draw();
-    },
+    content: (ctx, state) => render(ctx.ui.theme, state.focused),
     onWidth: (nextWidth) => {
       width = nextWidth;
-      draw();
+      widget.refresh();
     },
-    onInput: (data) => {
+    onInput: (data, ctx) => {
       const cols = width === undefined ? 1 : getColumns(width);
       const col = selected % cols;
       if (matchesKey(data, "left")) {
         if (col === 0) return false;
         selected--;
-        draw();
+        widget.refresh();
         return true;
       }
       if (matchesKey(data, "right")) {
         if (col === cols - 1 || selected === items.length - 1) return false;
         selected++;
-        draw();
+        widget.refresh();
         return true;
       }
       if (matchesKey(data, "up")) {
         if (selected < cols) return false;
         selected -= cols;
-        draw();
+        widget.refresh();
         return true;
       }
       if (matchesKey(data, "down")) {
         if (selected + cols >= items.length) return false;
         selected += cols;
-        draw();
+        widget.refresh();
         return true;
       }
       if (matchesKey(data, "space") || matchesKey(data, "enter")) {
-        ctx?.ui.notify(`print ${items[selected]!.label}`, "info");
+        ctx.ui.notify(`print ${items[selected]!.label}`, "info");
         return true;
       }
       return false;

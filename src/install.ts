@@ -2,48 +2,87 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { FooterHost } from "./host.ts";
 
 type ClaimStatus = "pending" | "active" | "stopped";
-type Claim = { status: ClaimStatus; host: FooterHost };
 
-const CLAIMS_KEY = Symbol.for("pi-modular-footer.host-claims");
+const CLAIM_PROBE = "modular-footer:claim-probe";
+const CLAIM_ACK = "modular-footer:claim-ack";
 
-function getClaims(): WeakMap<object, Claim> {
-  const globals = globalThis as Record<PropertyKey, unknown>;
-  let claims = globals[CLAIMS_KEY] as WeakMap<object, Claim> | undefined;
-  if (!claims) {
-    claims = new WeakMap<object, Claim>();
-    globals[CLAIMS_KEY] = claims;
-  }
-  return claims;
+type ClaimMessage = { token: object };
+
+function asClaimMessage(value: unknown): ClaimMessage | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const token = (value as { token?: unknown }).token;
+  return token && typeof token === "object" ? { token } : undefined;
 }
 
 /**
  * Ensure a single footer host owns this runtime's shared event bus.
  *
  * Providers call this (or createFooterWidget, which calls it) in their extension
- * factory; the standalone extension entry also calls it. Multiple module copies
- * and multiple providers sharing the same pi.events bus claim exactly one host.
- * A stopped claim (previous extension generation after session_shutdown) is
- * retired and replaced on the next install, which handles /reload.
+ * factory; the standalone extension entry also calls it. Pi creates a distinct
+ * `pi.events` wrapper object per extension even though all wrappers share one
+ * underlying bus, so ownership is negotiated with a synchronous probe/ack
+ * handshake over the bus rather than by wrapper identity.
+ *
+ * A stopped claim (previous extension generation after session_shutdown) retires
+ * itself when probed and does not ack, allowing the next generation to claim
+ * the bus. Normal session switches do not re-run factories, so the same host
+ * resumes on the next session_start.
  */
 export function installModularFooter(pi: ExtensionAPI): void {
-  const bus = pi.events as unknown as object;
-  const claims = getClaims();
-  const existing = claims.get(bus);
-  if (existing && existing.status !== "stopped") return;
-
-  existing?.host.retire();
+  const token = {};
+  let claimed = false;
+  const stopAck = pi.events.on(CLAIM_ACK, (data) => {
+    const message = asClaimMessage(data);
+    if (message?.token === token) claimed = true;
+  });
+  try {
+    pi.events.emit(CLAIM_PROBE, { token });
+  } finally {
+    stopAck();
+  }
+  if (claimed) return;
 
   const host = new FooterHost(pi);
-  const claim: Claim = { status: "pending", host };
-  claims.set(bus, claim);
+  let status: ClaimStatus = "pending";
+  let retired = false;
+  let stopProbe = () => {};
+  let offSessionStart = () => {};
+  let offSessionShutdown = () => {};
+
+  const retire = () => {
+    if (retired) return;
+    retired = true;
+    stopProbe();
+    offSessionStart();
+    offSessionShutdown();
+    host.retire();
+  };
+
+  stopProbe = pi.events.on(CLAIM_PROBE, (data) => {
+    const message = asClaimMessage(data);
+    if (!message) return;
+    if (status === "stopped") {
+      retire();
+      return;
+    }
+    try {
+      pi.events.emit(CLAIM_ACK, { token: message.token });
+    } catch {
+      // A stale extension generation may have an inactive event API; if we
+      // cannot ack, the probing installer will create a fresh host.
+    }
+  });
+
   host.listen();
 
-  pi.on("session_start", async (_event, ctx) => {
-    claim.status = "active";
+  offSessionStart = pi.on("session_start", async (_event, ctx) => {
+    if (retired) return;
+    status = "active";
     host.start(ctx);
   });
-  pi.on("session_shutdown", async () => {
+  offSessionShutdown = pi.on("session_shutdown", async () => {
+    if (retired) return;
     host.shutdown();
-    claim.status = "stopped";
+    status = "stopped";
   });
 }

@@ -55,7 +55,7 @@ type FlowItem = {
  * Every emitted line fits within `width` and is padded to `width`.
  */
 export function layoutFooter(options: FooterLayoutOptions): FooterLayoutResult {
-  const width = Math.max(0, Math.floor(options.width));
+  const width = Number.isFinite(options.width) ? Math.max(0, Math.floor(options.width)) : 0;
   if (width <= 0) return { lines: [], boxes: [] };
 
   const separatorWidth = visibleWidth(options.separator);

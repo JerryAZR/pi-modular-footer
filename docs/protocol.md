@@ -103,7 +103,7 @@ The host keeps its bus listeners registered across session transitions. All bus 
 { id: string; data: string; token: number }
 ```
 
-- Raw terminal key data routed to the currently focused widget while footer focus is active. The footer consumes all key input while focused; nothing reaches the editor.
+- Raw terminal key data routed to the currently focused widget while footer focus is active. The footer consumes all key input while focused; nothing reaches the editor. If TUI focus moves away from the composer (for example, a widget opens an overlay/dialog), footer focus exits and input is no longer consumed.
 - The provider handles the key itself (including its own inner navigation) or declines by emitting `unhandled-input` with the same `id` and `token`, synchronously within this event.
 - After a decline, host fallback handles: Left/Right (same row; flow rows, dedicated bands are rows of one), Up/Down (adjacent row; horizontal overlap then nearest center), Escape (exit footer focus); Tab and other declined keys are consumed no-ops.
 - Entry into footer focus (composer must be focused, at least one focusable rendered widget must exist): Alt+Down always; plain Down only when the composer is empty and no autocomplete menu is open. Entry selects the first focusable widget in layout order.
@@ -140,21 +140,26 @@ const widget = createFooterWidget(pi, {
   // Optional: focusVisual defaults to reverse video (zero-width, "selected" look).
   // Return lines unchanged to render focus styling inside content(ctx, { focused }).
   // focusVisual: (lines) => lines,
-  onInput: (data) => {
+  onInput: (data, ctx) => {
     if (!matchesKey(data, "space")) return false; // reject -> host handles navigation
     // ...whitelisted key action...
     return true;
   },
+  onFocus: (focused, ctx) => { /* optional notification */ },
+  onWidth: (width, ctx) => { /* dedicated widgets only */ },
 });
-widget.update(["new content"]);
+widget.update(["new content"]); // explicit content override
+widget.refresh();                 // re-evaluate content source
+widget.setFocusable(true);        // update focusability
 ```
 
 - Calls `installModularFooter(pi)`.
-- Handles `session_start` registration (resolving function content with `ctx` and `{ focused }`), `session_shutdown` unregistration, and event filtering by `id`.
-- Focus changes re-evaluate content and push an update automatically. The default `focusVisual` applies SGR reverse video to the focused widget's lines (width-stable; re-applied after embedded ANSI resets). Providers override with `focusVisual` or render their own focus styling based on `state.focused` (use `focusVisual: (lines) => lines` to disable the default). Focus styling must not change visible width or line count.
-- `onInput` defaults to rejecting all keys; return `true` to handle, `false`/`undefined` to emit `unhandled-input` synchronously.
-- `onFocus` and `onWidth` receive focus/width events for this widget (`onFocus` fires after the automatic content update).
-- `update(content)` before `session_start` is held and used at registration.
+- Handles `session_start` registration (resolving function content once with `ctx` and `{ focused }`), `session_shutdown` unregistration, and event filtering by `id`. `dispose()` unregisters and removes the helper's lifecycle listeners.
+- Focus changes re-evaluate the configured content source and push an update automatically when no explicit `update()` override is active. The default `focusVisual` applies SGR reverse video to the focused widget's lines (width-stable; re-applied after embedded ANSI resets). Providers override with `focusVisual` or render their own focus styling based on `state.focused` (use `focusVisual: (lines) => lines` to disable the default). Focus styling must not change visible width or line count.
+- `update(lines)` installs an explicit base content override; focus changes still apply `focusVisual` to those lines. `refresh()` clears the override and re-evaluates the configured `content` source with the current focus state. Calling `update()` before `session_start` holds the content for registration.
+- `onInput` defaults to rejecting all keys; return `true` to handle, `false`/`undefined` to emit `unhandled-input` synchronously. `onInput`, `onFocus`, and `onWidth` receive `ctx` as their second argument (`onFocus` fires after the automatic content update).
+- `setFocusable(boolean)` changes whether focus may land on the widget; `isFocused()` reports current footer focus.
+- `FooterWidgetFocusState` and `FooterWidgetFocusVisual` are exported from `pi-modular-footer/api` alongside the helper options/handle types.
 
 ## Provider checklist
 

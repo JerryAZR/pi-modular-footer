@@ -31,7 +31,10 @@ export type FooterWidgetOptions = {
   /** Required to override an existing widget with the same id or key. */
   override?: boolean;
   focusable?: boolean;
-  /** Initial content; a function is resolved at session_start (and on focus changes) with ctx + focus state. */
+  /**
+   * Content source. A function is evaluated at session_start, on focus changes
+   * (when no explicit update override is active), and from `refresh()`.
+   */
   content?: FooterWidgetContentSource;
   /**
    * Focus visual applied to resolved content before pushing. Defaults to reverse
@@ -43,27 +46,39 @@ export type FooterWidgetOptions = {
    * Return true to handle the key. Return false/undefined (or omit the handler)
    * to reject it and let the host handle footer navigation/fallback.
    */
-  onInput?: (data: string) => boolean | undefined;
-  onFocus?: (focused: boolean) => void;
-  onWidth?: (width: number) => void;
+  onInput?: (data: string, ctx: ExtensionContext) => boolean | undefined;
+  onFocus?: (focused: boolean, ctx: ExtensionContext) => void;
+  onWidth?: (width: number, ctx: ExtensionContext) => void;
 };
 
 export type FooterWidgetHandle = {
   readonly id: string;
-  /** Push new base content. Before session_start, the latest content is held for registration. */
+  /** Push explicit base content, overriding the configured content source until `refresh()`. */
   update(content: FooterWidgetContent): void;
+  /** Re-evaluate the configured content source with the current focus state and push it. */
+  refresh(): void;
+  /** Change whether footer focus may land on this widget. */
+  setFocusable(focusable: boolean): void;
+  /** Whether this widget currently holds footer keyboard focus. */
+  isFocused(): boolean;
   dispose(): void;
 };
 
 const INVERSE_ON = "\x1b[7m";
 const INVERSE_OFF = "\x1b[27m";
-// Re-apply reverse video after any SGR reset so provider styling inside a line
-// does not cancel the default focus visual.
-const INVERSE_RESET_RE = /\x1b\[(?:0|27)?m/g;
+const SGR_RE = /\x1b\[([0-9;]*)m/g;
+
+function resetsInverse(params: string): boolean {
+  if (params === "") return true;
+  return params.split(";").some((part) => Number(part) === 0 || Number(part) === 27);
+}
 
 function inverseLines(lines: FooterWidgetContent): string[] {
   return lines.map(
-    (line) => `${INVERSE_ON}${line.replace(INVERSE_RESET_RE, (match) => `${match}${INVERSE_ON}`)}${INVERSE_OFF}`,
+    (line) =>
+      `${INVERSE_ON}${line.replace(SGR_RE, (match: string, params: string) =>
+        resetsInverse(params) ? `${match}${INVERSE_ON}` : match,
+      )}${INVERSE_OFF}`,
   );
 }
 
@@ -92,32 +107,41 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
  * (width-stable; approximates terminal selection using the terminal's own
  * foreground/background swap). Providers can override it with `focusVisual` or
  * via the `focused` state passed to a `content` callback.
+ *
+ * Content source semantics:
+ *   - `content` callback is re-evaluated on focus changes and `refresh()`.
+ *   - `update(lines)` installs an explicit content override; focus changes still
+ *     re-apply `focusVisual` to those lines. `refresh()` clears the override and
+ *     returns to the configured content source.
  */
 export function createFooterWidget(pi: ExtensionAPI, options: FooterWidgetOptions): FooterWidgetHandle {
   installModularFooter(pi);
 
+  let disposed = false;
   let registered = false;
   let focused = false;
   let sessionCtx: ExtensionContext | undefined;
-  let pendingContent: FooterWidgetContent | undefined;
-  let baseContent: FooterWidgetContent = [];
-  let unsubscribers: Array<() => void> = [];
+  let explicitContent: FooterWidgetContent | undefined;
+  let focusable = options.focusable === true;
+  let busUnsubscribers: Array<() => void> = [];
+  let offSessionStart: (() => void) | undefined;
+  let offSessionShutdown: (() => void) | undefined;
 
   const unsubscribe = () => {
-    for (const unsubscribeFn of unsubscribers) unsubscribeFn();
-    unsubscribers = [];
+    for (const unsubscribeFn of busUnsubscribers) unsubscribeFn();
+    busUnsubscribers = [];
   };
 
   const resolveBaseContent = (ctx: ExtensionContext): FooterWidgetContent => {
-    if (pendingContent !== undefined) return pendingContent;
+    if (explicitContent !== undefined) return explicitContent;
     if (typeof options.content === "function") return options.content(ctx, { focused });
     return options.content ?? [];
   };
 
   const renderContent = (ctx: ExtensionContext): FooterWidgetContent => {
-    baseContent = resolveBaseContent(ctx);
+    const base = resolveBaseContent(ctx);
     const visual = options.focusVisual ?? defaultFocusVisual;
-    return visual(baseContent, { focused, ctx });
+    return visual(base, { focused, ctx });
   };
 
   const pushUpdate = () => {
@@ -130,17 +154,18 @@ export function createFooterWidget(pi: ExtensionAPI, options: FooterWidgetOption
 
   const subscribe = () => {
     unsubscribe();
-    unsubscribers = [
+    busUnsubscribers = [
       pi.events.on(MODULAR_FOOTER_FOCUS_CHANGED, (data) => {
         if (!registered) return;
         const payload = asRecord(data);
         if (!payload || payload.id !== options.id || typeof payload.focused !== "boolean") return;
+        if (focused === payload.focused) return;
         focused = payload.focused;
         pushUpdate();
-        options.onFocus?.(focused);
+        if (sessionCtx) options.onFocus?.(focused, sessionCtx);
       }),
       pi.events.on(MODULAR_FOOTER_INPUT, (data) => {
-        if (!registered) return;
+        if (!registered || !sessionCtx) return;
         const payload = asRecord(data);
         if (
           !payload ||
@@ -150,7 +175,7 @@ export function createFooterWidget(pi: ExtensionAPI, options: FooterWidgetOption
         ) {
           return;
         }
-        const handled = options.onInput ? options.onInput(payload.data) === true : false;
+        const handled = options.onInput ? options.onInput(payload.data, sessionCtx) === true : false;
         if (!handled) {
           pi.events.emit(MODULAR_FOOTER_UNHANDLED_INPUT, {
             id: options.id,
@@ -160,59 +185,103 @@ export function createFooterWidget(pi: ExtensionAPI, options: FooterWidgetOption
         }
       }),
       pi.events.on(MODULAR_FOOTER_WIDTH_CHANGED, (data) => {
-        if (!registered) return;
+        if (!registered || !sessionCtx) return;
         const payload = asRecord(data);
         if (!payload || payload.id !== options.id || typeof payload.width !== "number") return;
-        options.onWidth?.(payload.width);
+        options.onWidth?.(payload.width, sessionCtx);
       }),
     ];
   };
 
-  pi.on("session_start", async (_event, ctx) => {
-    sessionCtx = ctx;
-    focused = false;
-    subscribe();
-    registered = true;
-    baseContent = resolveBaseContent(ctx);
-    pi.events.emit(MODULAR_FOOTER_REGISTER_WIDGET, {
-      id: options.id,
-      kind: options.kind,
-      label: options.label,
-      key: options.key,
-      override: options.override,
-      focusable: options.focusable,
-      content: renderContent(ctx),
-    });
-  });
-
-  pi.on("session_shutdown", async () => {
-    if (registered) {
-      pi.events.emit(MODULAR_FOOTER_UNREGISTER_WIDGET, { id: options.id });
-    }
+  const teardown = (notifyFocusLoss: boolean) => {
+    const wasRegistered = registered;
+    const wasFocused = focused;
+    const ctx = sessionCtx;
     registered = false;
     focused = false;
-    sessionCtx = undefined;
-    pendingContent = undefined;
-    baseContent = [];
     unsubscribe();
+    sessionCtx = undefined;
+    if (wasRegistered) {
+      try {
+        pi.events.emit(MODULAR_FOOTER_UNREGISTER_WIDGET, { id: options.id });
+      } catch {
+        // The extension API may already be inactive during teardown.
+      }
+    }
+    if (notifyFocusLoss && wasFocused && ctx) {
+      options.onFocus?.(false, ctx);
+    }
+    explicitContent = undefined;
+  };
+
+  offSessionStart = pi.on("session_start", async (_event, ctx) => {
+    if (disposed || registered) return;
+    focused = false;
+    sessionCtx = ctx;
+    let content: FooterWidgetContent;
+    try {
+      content = renderContent(ctx);
+    } catch (error) {
+      sessionCtx = undefined;
+      throw error;
+    }
+    subscribe();
+    registered = true;
+    try {
+      pi.events.emit(MODULAR_FOOTER_REGISTER_WIDGET, {
+        id: options.id,
+        kind: options.kind,
+        label: options.label,
+        key: options.key,
+        override: options.override,
+        focusable,
+        content,
+      });
+    } catch (error) {
+      registered = false;
+      unsubscribe();
+      sessionCtx = undefined;
+      throw error;
+    }
+  });
+
+  offSessionShutdown = pi.on("session_shutdown", async () => {
+    if (disposed) return;
+    teardown(true);
   });
 
   return {
     id: options.id,
     update(content) {
-      pendingContent = content;
+      if (disposed) return;
+      explicitContent = content;
       if (registered) pushUpdate();
     },
+    refresh() {
+      if (disposed) return;
+      explicitContent = undefined;
+      if (registered) pushUpdate();
+    },
+    setFocusable(next) {
+      if (disposed) return;
+      focusable = next === true;
+      if (!registered || !sessionCtx) return;
+      pi.events.emit(MODULAR_FOOTER_UPDATE_WIDGET, {
+        id: options.id,
+        focusable,
+      });
+    },
+    isFocused() {
+      return registered && focused;
+    },
     dispose() {
-      if (registered) {
-        pi.events.emit(MODULAR_FOOTER_UNREGISTER_WIDGET, { id: options.id });
-      }
-      registered = false;
-      focused = false;
-      sessionCtx = undefined;
-      pendingContent = undefined;
-      baseContent = [];
-      unsubscribe();
+      if (disposed) return;
+      disposed = true;
+      offSessionStart?.();
+      offSessionShutdown?.();
+      offSessionStart = undefined;
+      offSessionShutdown = undefined;
+      teardown(true);
     },
   };
 }

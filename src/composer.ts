@@ -17,7 +17,6 @@ export function resolveFocusedComposer(
   editorText: string,
 ): FocusedComposer | undefined {
   if (!focused) return undefined;
-  if (focused instanceof Editor) return focused as unknown as FocusedComposer;
   const candidate = focused as unknown as {
     handleInput?: unknown;
     getText?: unknown;
@@ -37,6 +36,7 @@ export function resolveFocusedComposer(
       ? candidate.getExpandedText()
       : (candidate.getText as () => string)();
   if (text !== editorText) return undefined;
+  if (focused instanceof Editor) return focused as unknown as FocusedComposer;
   return candidate as FocusedComposer;
 }
 

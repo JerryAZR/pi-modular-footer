@@ -15,8 +15,8 @@ This document records the architecture and the decisions behind it. For the even
 The package is both a standalone extension and a library dependency:
 
 - Providers depend on `pi-modular-footer` and call `installModularFooter(pi)` (or `createFooterWidget(pi, ...)`, which calls it) during their extension factory. Users install only the provider; dependency resolution brings this package. The standalone `index.ts` calls the same function, so installing this package directly also works.
-- `installModularFooter` claims ownership through a process-global symbol containing a `WeakMap<EventBus, Claim>` keyed on the shared `pi.events` object. Multiple providers, multiple module copies, or a direct install plus dependency copies therefore produce exactly one host.
-- Claim lifecycle: `pending` (created in a factory) → `active` (`session_start`) → `stopped` (`session_shutdown`). Additional installs while `pending`/`active` are no-ops. A new install that sees a `stopped` claim (the previous extension generation after a reload) retires the old host — unsubscribing its bus listeners — and claims a new one. Normal session switches do not re-run factories, so the same stopped host resumes on the next `session_start`.
+- `installModularFooter` claims ownership with a synchronous probe/ack handshake over the shared event bus. Pi gives each extension a distinct `pi.events` wrapper object over one underlying bus, so wrapper identity cannot key ownership; the handshake scopes the claim to the actual bus.
+- Claim lifecycle: `pending` (created in a factory) → `active` (`session_start`) → `stopped` (`session_shutdown`). Additional installs while `pending`/`active` are no-ops (existing host acks the probe). A stopped claim that is probed retires itself — unsubscribing bus and session listeners — without acking, so the next extension generation can claim the bus. Normal session switches do not re-run factories, so the same stopped host resumes on the next `session_start`.
 - The host's lifecycle handlers belong to the extension whose factory called `installModularFooter` first. On reload all extension factories rerun, re-electing a host from whichever provider calls install first.
 - Pi does not auto-load dependency packages' extensions, and managed installs do not guarantee a shared dependency module instance, so the runtime claim is required; relying on dependency `node_modules` manifest paths is not supported.
 
@@ -25,7 +25,7 @@ The package is both a standalone extension and a library dependency:
 | Module | Responsibility |
 | --- | --- |
 | `index.ts` | Standalone extension entry: calls `installModularFooter(pi)`. |
-| `src/install.ts` | Bootstrap and single-owner claim logic keyed by the shared event bus. |
+| `src/install.ts` | Bootstrap and single-owner claim handshake over the shared event bus. |
 | `src/host.ts` | Stateful owner: widget registry/cache, lifecycle, width notifications, render callback, boxes, footer focus and input routing. |
 | `src/layout.ts` | Pure layout: flow packing, dedicated bands, ANSI-aware measurement/truncation/padding, widget boxes. No TUI or event-bus dependencies. |
 | `src/focus.ts` | Pure directional navigation over `FooterWidgetBox[]`: row grouping, left/right within a row, up/down between adjacent rows. |

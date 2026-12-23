@@ -3,10 +3,13 @@ import assert from "node:assert/strict";
 import {
   MODULAR_FOOTER_FOCUS_CHANGED,
   MODULAR_FOOTER_INPUT,
+  MODULAR_FOOTER_REGISTER_WIDGET,
   MODULAR_FOOTER_UNHANDLED_INPUT,
   MODULAR_FOOTER_UPDATE_WIDGET,
   MODULAR_FOOTER_UNREGISTER_WIDGET,
 } from "../src/events.ts";
+import { Editor } from "@earendil-works/pi-tui";
+import { resolveFocusedComposer } from "../src/composer.ts";
 import { KEYS, makeComposer, setupHarness } from "./helpers/host-harness.ts";
 
 function focusTrace(env: ReturnType<typeof setupHarness>) {
@@ -251,6 +254,95 @@ test("focusable empty-content update exits focus", () => {
   env.send(KEYS.altDown);
   env.events.emit(MODULAR_FOOTER_UPDATE_WIDGET, { id: "print.a", content: [""] });
   assert.equal(env.focusedWidget(), undefined);
+  env.host.shutdown();
+});
+
+test("an Editor overlay with different text is not mistaken for the composer", () => {
+  const tui = { requestRender() {} } as any;
+  const theme = { borderColor: (text: string) => text } as any;
+  const modal = new Editor(tui, theme);
+  modal.setText("dialog");
+  assert.equal(resolveFocusedComposer(modal, "composer text"), undefined);
+
+  const main = new Editor(tui, theme);
+  main.setText("composer text");
+  assert.equal(resolveFocusedComposer(main, "composer text"), main);
+});
+
+test("focus moving to an overlay exits footer focus and lets keys through", () => {
+  const env = setupHarness();
+  const trace = focusTrace(env);
+  entryWidgets(env);
+  env.send(KEYS.altDown);
+  assert.equal(env.focusedWidget(), "print.a");
+
+  env.setFocusedComponent({ handleInput() {}, getValue: () => "" });
+  assert.equal(env.send("x"), undefined);
+  assert.equal(env.focusedWidget(), undefined);
+  assert.deepEqual(trace, [
+    { id: "print.a", focused: true },
+    { id: "print.a", focused: false },
+  ]);
+  env.host.shutdown();
+});
+
+test("overriding a focused widget exits focus cleanly", () => {
+  const env = setupHarness();
+  const trace = focusTrace(env);
+  entryWidgets(env);
+  env.send(KEYS.altDown);
+  assert.equal(env.focusedWidget(), "print.a");
+
+  env.events.emit(MODULAR_FOOTER_REGISTER_WIDGET, {
+    id: "print.a",
+    kind: "flow",
+    content: ["A2"],
+    focusable: true,
+    override: true,
+  });
+  assert.equal(env.focusedWidget(), undefined);
+  assert.deepEqual(trace, [
+    { id: "print.a", focused: true },
+    { id: "print.a", focused: false },
+  ]);
+
+  assert.equal(env.render(80)[0]?.includes("A2"), true);
+  env.send(KEYS.altDown);
+  assert.equal(env.focusedWidget(), "print.a");
+  env.host.shutdown();
+});
+
+test("render at width 0 clears boxes and exits focus", () => {
+  const env = setupHarness();
+  const trace = focusTrace(env);
+  entryWidgets(env);
+  env.send(KEYS.altDown);
+  assert.equal(env.focusedWidget(), "print.a");
+
+  assert.deepEqual(env.render(0), []);
+  assert.equal(env.focusedWidget(), undefined);
+  assert.deepEqual(trace, [
+    { id: "print.a", focused: true },
+    { id: "print.a", focused: false },
+  ]);
+  assert.equal(env.send(KEYS.altDown), undefined);
+  env.host.shutdown();
+});
+
+test("external footer disposal exits focus and stops consuming input", () => {
+  const env = setupHarness();
+  const trace = focusTrace(env);
+  entryWidgets(env);
+  env.send(KEYS.altDown);
+  assert.equal(env.focusedWidget(), "print.a");
+
+  env.footer!.dispose!();
+  assert.equal(env.focusedWidget(), undefined);
+  assert.deepEqual(trace, [
+    { id: "print.a", focused: true },
+    { id: "print.a", focused: false },
+  ]);
+  assert.equal(env.send(KEYS.altDown), undefined);
   env.host.shutdown();
 });
 

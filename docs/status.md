@@ -2,13 +2,13 @@
 
 ## Implemented
 
-- Single owner of `ctx.ui.setFooter(...)` with install/bootstrapping (`installModularFooter`) and claim lifecycle across multiple providers/module copies and extension reloads; session lifecycle (`start` on `session_start`, cleanup on `session_shutdown`, listeners retained across sessions until retire).
+- Single owner of `ctx.ui.setFooter(...)` with install/bootstrapping (`installModularFooter`) and bus probe/ack claim handshake across distinct `pi.events` wrappers, multiple providers/module copies, and extension reloads; session lifecycle (`start` on `session_start`, cleanup on `session_shutdown`, listeners retained across sessions until retire).
 - Widget registry with validation, one-time diagnostics, keyed collisions, `key`/`override` replacement preserving slot position, update, unregister.
 - Layout: flow row packing with ` │ ` separators and whole-widget wrapping, dedicated full-width bands, ANSI-aware measurement, truncation, padding to width, and widget boxes in footer-local coordinates.
 - `width-changed` notifications for dedicated widgets only (footer width, batched after render, deduped per widget).
 - Keyboard interactivity: footer focus entry via Alt+Down and conservative plain Down (empty composer, no autocomplete) only when a focusable rendered widget exists; modal key consumption; widget-first `input` routing with synchronous `unhandled-input` fallback; directional navigation (Left/Right within row, Up/Down between adjacent rows); Escape exit after decline; focus exits when the focused widget disappears/becomes non-focusable/empty.
 - `focus-changed` emission on entry, move, exit, and disappearance.
-- Minimal provider client helper (`createFooterWidget`) with automatic lifecycle, event filtering, default input rejection, focus/width/input subscriptions, `{ focused }` content state, and width-stable default inverse focus visual (overridable via `focusVisual`).
+- Provider client helper base (`createFooterWidget`) with automatic lifecycle/disposal, event filtering, default input rejection, focus/width/input subscriptions (callbacks receive `ctx`), `{ focused }` content state, explicit `update()`/`refresh()` content semantics, `setFocusable()`/`isFocused()`, and width-stable default inverse focus visual (overridable via `focusVisual`).
 - Public API entry (`pi-modular-footer/api`) exporting constants, types, `installModularFooter`, and `createFooterWidget`.
 - `getWidgetBoxes()` on the host.
 - Tests: layout, directional focus geometry, host focus/input routing, registry key/override, install claims, client helper.

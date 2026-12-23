@@ -156,6 +156,22 @@ test("invalid and duplicate registrations are handled with warnings", () => {
   env.host.shutdown();
 });
 
+test("shutdown cancels queued render and width notifications", async () => {
+  const env = setup();
+  const observed: unknown[] = [];
+  env.events.on(MODULAR_FOOTER_WIDTH_CHANGED, (data) => observed.push(data));
+  env.events.emit(MODULAR_FOOTER_REGISTER_WIDGET, {
+    id: "grid",
+    kind: "dedicated",
+    content: ["grid"],
+  });
+  env.footer!.render(40);
+  env.host.shutdown();
+  await wait();
+  assert.deepEqual(observed, []);
+  assert.equal(env.renderRequests, 0);
+});
+
 test("shutdown restores pi footer and clears session widgets", () => {
   const env = setup();
   env.events.emit(MODULAR_FOOTER_REGISTER_WIDGET, {

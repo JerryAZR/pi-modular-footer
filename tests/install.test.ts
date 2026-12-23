@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { FakeEvents } from "./helpers/host-harness.ts";
+import { FakeEvents, wrapEvents } from "./helpers/host-harness.ts";
 import { installModularFooter } from "../src/install.ts";
 import {
   MODULAR_FOOTER_REGISTER_WIDGET,
@@ -12,7 +12,7 @@ import {
 function makeFakePi(events: FakeEvents) {
   const handlers = new Map<string, Array<(...args: any[]) => any>>();
   const pi: any = {
-    events,
+    events: wrapEvents(events),
     on(event: string, handler: (...args: any[]) => any) {
       const list = handlers.get(event) ?? [];
       list.push(handler);
@@ -71,6 +71,7 @@ test("installModularFooter claims once per event bus across provider instances",
   const piA = makeFakePi(events);
   const piB = makeFakePi(events);
 
+  assert.notEqual(piA.pi.events, piB.pi.events);
   installModularFooter(piA.pi);
   installModularFooter(piB.pi);
 
@@ -104,6 +105,8 @@ test("a stopped claim is retired and replaced by a new extension generation", as
   // Stopped claim can be taken over by a new module copy.
   installModularFooter(piB.pi);
   assert.equal(piB.handlers.get("session_start")?.length, 1);
+  assert.equal(piA.handlers.get("session_start")?.length ?? 0, 0);
+  assert.equal(piA.handlers.get("session_shutdown")?.length ?? 0, 0);
 
   // Old host listeners were retired; exactly one listener per channel remains.
   assert.equal(events.listenerCount(MODULAR_FOOTER_REGISTER_WIDGET), 1);

@@ -15,6 +15,8 @@ export { installModularFooter } from "./install.ts";
 export {
   createFooterWidget,
   type FooterWidgetContentSource,
+  type FooterWidgetFocusState,
+  type FooterWidgetFocusVisual,
   type FooterWidgetOptions,
   type FooterWidgetHandle,
 } from "./client.ts";
