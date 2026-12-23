@@ -110,7 +110,7 @@ The host automatically registers these non-focusable default flow widgets (hidde
 | --- | --- | --- |
 | `cwd` | Home-shortened current directory (`~/project`) | `muted` |
 | `git` | Branch name with `*` dirty, `!` conflict, and `↑n`/`↓n` ahead/behind markers | clean `success` (green), dirty/detached `warning` (yellow), conflict `error` (red), status unknown `muted` |
-| `context` | `context:` label, 10-cell progress bar (`█`/`░`), and rounded percentage; `?` with an empty bar when usage is unknown (for example after compaction); hidden without a context window | `<50%` `success` (green), `50–75%` `warning` (yellow), `>75%` `error` (red); empty track and label `dim` |
+| `context` | `context:` label, 10-cell `━` progress line (filled portion colored, unfilled portion `dim`), and rounded percentage; `?` with an unfilled line when usage is unknown (for example after compaction); hidden without a context window | `<50%` `success` (green), `50–75%` `warning` (yellow), `>75%` `error` (red); unfilled track and label `dim` |
 | `model` | `<model-id> • <thinking-level>` (for non-reasoning models only the model id; off is `thinking off`); never includes the provider | Both parts use Pi's thinking-level palette (`thinkingOff` … `thinkingMax`), matching the editor border; bullet is `dim` |
 
 Default widgets are ordinary keyed registry entries: to replace one, register a widget with the same `key` and `override: true` (without `override`, the registration is rejected with a diagnostics warning). The host registers them during session startup before normal provider helper registrations; if a provider has already claimed a key earlier, the default yields to that widget instead of replacing it.

@@ -188,13 +188,13 @@ test("default widgets render cwd, git state, and model with thinking level color
   const raw = env.render()[0]!;
   assert.equal(
     stripAnsi(raw).trimEnd(),
-    `${env.expectedCwd} │ main │ context: ████░░░░░░ 40% │ model-a • high`,
+    `${env.expectedCwd} │ main │ context: ━━━━━━━━━━ 40% │ model-a • high`,
   );
   assert.ok(raw.includes(colored("muted", env.expectedCwd)));
   assert.ok(raw.includes(colored("muted", "main")));
   assert.ok(raw.includes(colored("dim", "context:")));
-  assert.ok(raw.includes(colored("success", "████")));
-  assert.ok(raw.includes(colored("dim", "░░░░░░")));
+  assert.ok(raw.includes(colored("success", "━━━━")));
+  assert.ok(raw.includes(colored("dim", "━━━━━━")));
   assert.ok(raw.includes(colored("success", "40%")));
   assert.ok(raw.includes(colored("thinkingHigh", "model-a")));
   assert.ok(raw.includes(colored("dim", " • ")));
@@ -252,22 +252,26 @@ test("context widget renders a progress bar with threshold colors and unknown st
   };
 
   let line = lineAt(40);
-  assert.ok(stripAnsi(line).includes("context: ████░░░░░░ 40%"));
-  assert.ok(line.includes(colored("success", "████")));
+  assert.ok(stripAnsi(line).includes("context: ━━━━━━━━━━ 40%"));
+  assert.ok(line.includes(colored("success", "━━━━")));
+  assert.ok(line.includes(colored("dim", "━━━━━━")));
   assert.ok(line.includes(colored("success", "40%")));
 
   line = lineAt(50);
-  assert.ok(stripAnsi(line).includes("context: █████░░░░░ 50%"));
-  assert.ok(line.includes(colored("warning", "█████")));
+  assert.ok(stripAnsi(line).includes("context: ━━━━━━━━━━ 50%"));
+  assert.ok(line.includes(colored("warning", "━━━━━")));
+  assert.ok(line.includes(colored("dim", "━━━━━")));
   assert.ok(line.includes(colored("warning", "50%")));
 
   line = lineAt(76);
-  assert.ok(stripAnsi(line).includes("context: ████████░░ 76%"));
-  assert.ok(line.includes(colored("error", "████████")));
+  assert.ok(stripAnsi(line).includes("context: ━━━━━━━━━━ 76%"));
+  assert.ok(line.includes(colored("error", "━━━━━━━━")));
+  assert.ok(line.includes(colored("dim", "━━")));
   assert.ok(line.includes(colored("error", "76%")));
 
   const unknown = lineAt(null);
-  assert.ok(stripAnsi(unknown).includes("context: ░░░░░░░░░░ ?"));
+  assert.ok(stripAnsi(unknown).includes("context: ━━━━━━━━━━ ?"));
+  assert.ok(unknown.includes(colored("dim", "━━━━━━━━━━")));
   assert.ok(unknown.includes(colored("muted", "?")));
 
   env.setContextUsage({ tokens: 51200, contextWindow: 128000, percent: 40 });

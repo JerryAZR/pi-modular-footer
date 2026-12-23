@@ -144,7 +144,7 @@ export function formatContextWidget(
   const percent = usage?.percent;
   if (percent === null || percent === undefined || !Number.isFinite(percent)) {
     return [
-      `${label} ${theme.fg("dim", "░".repeat(CONTEXT_BAR_WIDTH))} ${theme.fg("muted", "?")}`,
+      `${label} ${theme.fg("dim", "━".repeat(CONTEXT_BAR_WIDTH))} ${theme.fg("muted", "?")}`,
     ];
   }
 
@@ -155,8 +155,8 @@ export function formatContextWidget(
   );
   const color: ThemeColor = percent > 75 ? "error" : percent >= 50 ? "warning" : "success";
   const bar =
-    theme.fg(color, "█".repeat(filled)) +
-    theme.fg("dim", "░".repeat(CONTEXT_BAR_WIDTH - filled));
+    theme.fg(color, "━".repeat(filled)) +
+    theme.fg("dim", "━".repeat(CONTEXT_BAR_WIDTH - filled));
   const value = `${Math.round(percent)}%`;
   return [`${label} ${bar} ${theme.fg(color, value)}`];
 }
