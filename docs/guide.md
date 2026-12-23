@@ -343,5 +343,6 @@ Prefer `createFooterWidget` unless you need something the helper deliberately do
   - `pi -e examples/print-buttons.ts`
   - `pi -e examples/flow-list.ts`
   - `pi -e examples/responsive-grid.ts`
+  - `pi -e examples/live-clock.ts`
 - Host diagnostics are delivered through `ctx.ui.notify` (or `console.warn` without UI) with a `[modular-footer]` prefix; collision and invalid-registration warnings are deduplicated per widget/attempt.
 - Run this package's checks with `npm run typecheck` and `npm test`.

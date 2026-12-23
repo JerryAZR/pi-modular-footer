@@ -60,6 +60,7 @@ See `examples/` for small standalone demos, one per usage:
 - `pi -e examples/print-buttons.ts` — focusable flow buttons with default inverse focus visual
 - `pi -e examples/flow-list.ts` — horizontal flow list with internal Left/Right selection and edge fallthrough
 - `pi -e examples/responsive-grid.ts` — dedicated grid reflowing on `width-changed`
+- `pi -e examples/live-clock.ts` — non-focusable flow widget pushing a time update every second
 
 ## Development
 
