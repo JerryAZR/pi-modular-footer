@@ -25,8 +25,8 @@ export type FlowListWidgetOptions<T> = {
   markers?: FlowListMarkers;
   /**
    * Emphasis for the focused selected item in addition to the filled marker.
-   * Default "inverse" (reverse video); set "none" for marker-only display or
-   * "bold" for a lighter emphasis.
+   * Default "bold" (keeps original colors); set "none" for marker-only display
+   * or "inverse" for reverse video.
    */
   selectionEmphasis?: FlowListSelectionEmphasis;
   /** Text shown when the list is empty; omitted means render nothing. */
@@ -100,7 +100,7 @@ export function createFlowListWidget<T>(
     marker + " ".repeat(Math.max(0, markerWidth - visibleWidth(marker)));
   const selectedMark = paddedMarker(selectedMarker);
   const unselectedMark = paddedMarker(unselectedMarker);
-  const emphasis = options.selectionEmphasis ?? "inverse";
+  const emphasis = options.selectionEmphasis ?? "bold";
   const visibleTitle = normalizeTitle(options.title);
 
   const tokenOf = (item: T, index: number): string | number =>

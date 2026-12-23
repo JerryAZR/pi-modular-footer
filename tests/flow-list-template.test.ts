@@ -95,10 +95,10 @@ test("flow list template shows filled marker only on focused selected item", asy
   assert.equal(env.render()[0]?.trimEnd(), "Run: ▷ typecheck  ▷ build  ▷ test  ▷ package");
 
   env.send(KEYS.altDown);
-  assert.equal(env.render()[0]?.trimEnd(), "Run: [▶ typecheck]  ▷ build  ▷ test  ▷ package");
+  assert.equal(env.render()[0]?.trimEnd(), "Run: {▶ typecheck}  ▷ build  ▷ test  ▷ package");
 
   env.send(KEYS.right);
-  assert.equal(env.render()[0]?.trimEnd(), "Run: ▷ typecheck  [▶ build]  ▷ test  ▷ package");
+  assert.equal(env.render()[0]?.trimEnd(), "Run: ▷ typecheck  {▶ build}  ▷ test  ▷ package");
   assert.deepEqual(selected, [["build", 1]]);
 
   env.send(KEYS.space);
@@ -112,13 +112,13 @@ test("flow list template shows filled marker only on focused selected item", asy
   env.send(KEYS.escape);
   assert.equal(env.render()[0]?.trimEnd(), "Run: ▷ typecheck  ▷ build  ▷ test  ▷ package");
   env.send(KEYS.altDown);
-  assert.equal(env.render()[0]?.trimEnd(), "Run: ▷ typecheck  [▶ build]  ▷ test  ▷ package");
+  assert.equal(env.render()[0]?.trimEnd(), "Run: ▷ typecheck  {▶ build}  ▷ test  ▷ package");
 
   // Left at the first item declines to the host and keeps selection.
   env.send(KEYS.left);
   env.send(KEYS.left);
   assert.equal(list.getSelectedIndex(), 0);
-  assert.equal(env.render()[0]?.trimEnd(), "Run: [▶ typecheck]  ▷ build  ▷ test  ▷ package");
+  assert.equal(env.render()[0]?.trimEnd(), "Run: {▶ typecheck}  ▷ build  ▷ test  ▷ package");
 
   assert.equal(list.selectIndex(2), true);
   assert.equal(list.getSelected(), "test");
@@ -153,13 +153,13 @@ test("flow list setItems preserves keyed selection and handles empty state", asy
   list.setItems(["C", "A", "B"]);
   assert.equal(list.getSelected(), "B");
   assert.equal(list.getSelectedIndex(), 2);
-  assert.equal(env.render()[0]?.trimEnd(), "Tasks: ▷ C  ▷ A  [▶ B]");
+  assert.equal(env.render()[0]?.trimEnd(), "Tasks: ▷ C  ▷ A  {▶ B}");
 
   // Selected key removed: selection clamps to the nearest remaining index.
   list.setItems(["A", "C"]);
   assert.equal(list.getSelected(), "C");
   assert.equal(list.getSelectedIndex(), 1);
-  assert.equal(env.render()[0]?.trimEnd(), "Tasks: ▷ A  [▶ C]");
+  assert.equal(env.render()[0]?.trimEnd(), "Tasks: ▷ A  {▶ C}");
   assert.deepEqual(selected, ["B", "C"]);
 
   // Empty list: renders empty text, becomes non-focusable, and exits focus.
@@ -172,11 +172,11 @@ test("flow list setItems preserves keyed selection and handles empty state", asy
   list.setItems(["A"]);
   env.render();
   assert.deepEqual(env.send(KEYS.altDown), { consume: true });
-  assert.equal(env.render()[0]?.trimEnd(), "Tasks: [▶ A]");
+  assert.equal(env.render()[0]?.trimEnd(), "Tasks: {▶ A}");
   await fakePi.emit("session_shutdown", {});
 });
 
-test("flow list markers normalize widths and emphasis applies only when focused", async () => {
+test("flow list markers normalize widths and emphasis option applies only when focused", async () => {
   const bus = new FakeEvents();
   const fakePi = makeFakePi(bus);
   const env = makeCtx();
