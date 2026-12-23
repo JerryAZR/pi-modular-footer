@@ -12,6 +12,7 @@ import {
   formatCwdForFooter,
   formatGitWidget,
   formatModelWidget,
+  formatTokenCount,
   parseGitStatus,
   thinkingColorFor,
   type GitStatus,
@@ -188,7 +189,7 @@ test("default widgets render cwd, git state, and model with thinking level color
   const raw = env.render()[0]!;
   assert.equal(
     stripAnsi(raw).trimEnd(),
-    `${env.expectedCwd} │ main │ context: ━━━━━━━━━━ 40% │ model-a • high`,
+    `${env.expectedCwd} │ main │ context: ━━━━━━━━━━ 40% 51.2K/128K │ model-a • high`,
   );
   assert.ok(raw.includes(colored("muted", env.expectedCwd)));
   assert.ok(raw.includes(colored("muted", "main")));
@@ -196,6 +197,7 @@ test("default widgets render cwd, git state, and model with thinking level color
   assert.ok(raw.includes(colored("success", "━━━━")));
   assert.ok(raw.includes(colored("dim", "━━━━━━")));
   assert.ok(raw.includes(colored("success", "40%")));
+  assert.ok(raw.includes(colored("muted", "51.2K/128K")));
   assert.ok(raw.includes(colored("thinkingHigh", "model-a")));
   assert.ok(raw.includes(colored("dim", " • ")));
   assert.ok(raw.includes(colored("thinkingHigh", "high")));
@@ -252,27 +254,30 @@ test("context widget renders a progress bar with threshold colors and unknown st
   };
 
   let line = lineAt(40);
-  assert.ok(stripAnsi(line).includes("context: ━━━━━━━━━━ 40%"));
+  assert.ok(stripAnsi(line).includes("context: ━━━━━━━━━━ 40% 51.2K/128K"));
   assert.ok(line.includes(colored("success", "━━━━")));
   assert.ok(line.includes(colored("dim", "━━━━━━")));
   assert.ok(line.includes(colored("success", "40%")));
+  assert.ok(line.includes(colored("muted", "51.2K/128K")));
 
   line = lineAt(50);
-  assert.ok(stripAnsi(line).includes("context: ━━━━━━━━━━ 50%"));
+  assert.ok(stripAnsi(line).includes("context: ━━━━━━━━━━ 50% 64K/128K"));
   assert.ok(line.includes(colored("warning", "━━━━━")));
   assert.ok(line.includes(colored("dim", "━━━━━")));
   assert.ok(line.includes(colored("warning", "50%")));
+  assert.ok(line.includes(colored("muted", "64K/128K")));
 
   line = lineAt(76);
-  assert.ok(stripAnsi(line).includes("context: ━━━━━━━━━━ 76%"));
+  assert.ok(stripAnsi(line).includes("context: ━━━━━━━━━━ 76% 97.3K/128K"));
   assert.ok(line.includes(colored("error", "━━━━━━━━")));
   assert.ok(line.includes(colored("dim", "━━")));
   assert.ok(line.includes(colored("error", "76%")));
+  assert.ok(line.includes(colored("muted", "97.3K/128K")));
 
   const unknown = lineAt(null);
-  assert.ok(stripAnsi(unknown).includes("context: ━━━━━━━━━━ ?"));
+  assert.ok(stripAnsi(unknown).includes("context: ━━━━━━━━━━ ?/128K"));
   assert.ok(unknown.includes(colored("dim", "━━━━━━━━━━")));
-  assert.ok(unknown.includes(colored("muted", "?")));
+  assert.ok(unknown.includes(colored("muted", "?/128K")));
 
   env.setContextUsage({ tokens: 51200, contextWindow: 128000, percent: 40 });
   env.fakePi.emit("message_end", { type: "message_end" }, env.ctx);
@@ -377,6 +382,17 @@ test("provider overrides a default widget by key only with override: true", () =
   assert.ok(!stripAnsi(env.render()[0]!).includes("model-b"));
 
   env.host.shutdown();
+});
+
+test("formatTokenCount produces compact uppercase token counts", () => {
+  assert.equal(formatTokenCount(999), "999");
+  assert.equal(formatTokenCount(1000), "1K");
+  assert.equal(formatTokenCount(12500), "12.5K");
+  assert.equal(formatTokenCount(51200), "51.2K");
+  assert.equal(formatTokenCount(128000), "128K");
+  assert.equal(formatTokenCount(250000), "250K");
+  assert.equal(formatTokenCount(1000000), "1M");
+  assert.equal(formatTokenCount(1500000), "1.5M");
 });
 
 test("formatModelWidget combines model and thinking level", () => {

@@ -132,6 +132,24 @@ export type ContextUsageLike = {
   percent?: number | null;
 };
 
+export function formatTokenCount(count: number): string {
+  if (!Number.isFinite(count) || count < 0) return "?";
+  if (count < 1000) return String(Math.round(count));
+  const units = [
+    { size: 1_000_000_000, suffix: "B" },
+    { size: 1_000_000, suffix: "M" },
+    { size: 1_000, suffix: "K" },
+  ] as const;
+  for (const unit of units) {
+    if (count < unit.size) continue;
+    const amount = count / unit.size;
+    const rounded = amount >= 100 ? Math.round(amount) : Math.round(amount * 10) / 10;
+    const text = Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+    return `${text}${unit.suffix}`;
+  }
+  return String(Math.round(count));
+}
+
 export function formatContextWidget(
   theme: Theme,
   usage: ContextUsageLike | undefined,
@@ -141,10 +159,11 @@ export function formatContextWidget(
   if (!Number.isFinite(contextWindow) || contextWindow <= 0) return [];
 
   const label = theme.fg("dim", "context:");
+  const capacity = formatTokenCount(contextWindow);
   const percent = usage?.percent;
   if (percent === null || percent === undefined || !Number.isFinite(percent)) {
     return [
-      `${label} ${theme.fg("dim", "━".repeat(CONTEXT_BAR_WIDTH))} ${theme.fg("muted", "?")}`,
+      `${label} ${theme.fg("dim", "━".repeat(CONTEXT_BAR_WIDTH))} ${theme.fg("muted", `?/${capacity}`)}`,
     ];
   }
 
@@ -157,8 +176,11 @@ export function formatContextWidget(
   const bar =
     theme.fg(color, "━".repeat(filled)) +
     theme.fg("dim", "━".repeat(CONTEXT_BAR_WIDTH - filled));
+  const used = formatTokenCount(usage?.tokens ?? Number.NaN);
   const value = `${Math.round(percent)}%`;
-  return [`${label} ${bar} ${theme.fg(color, value)}`];
+  return [
+    `${label} ${bar} ${theme.fg(color, value)} ${theme.fg("muted", `${used}/${capacity}`)}`,
+  ];
 }
 
 export function formatModelWidget(
