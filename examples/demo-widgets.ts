@@ -54,7 +54,6 @@ function styleCell(theme: Theme, item: DemoItem, selected: boolean, padWidth?: n
 function addPrintWidget(
   pi: ExtensionAPI,
   options: {
-    id: string;
     label: string;
     kind: "flow" | "dedicated";
     fg: ThemeColor;
@@ -62,7 +61,6 @@ function addPrintWidget(
   },
 ): void {
   createFooterWidget(pi, {
-    id: options.id,
     kind: options.kind,
     label: options.label,
     focusable: true,
@@ -90,7 +88,6 @@ function addFlowList(pi: ExtensionAPI): void {
   ];
 
   const widget: FooterWidgetHandle = createFooterWidget(pi, {
-    id: "demo.list",
     kind: "flow",
     label: "demo list",
     focusable: true,
@@ -159,7 +156,6 @@ function addResponsiveGrid(pi: ExtensionAPI): void {
   };
 
   const widget: FooterWidgetHandle = createFooterWidget(pi, {
-    id: "demo.grid",
     kind: "dedicated",
     label: "demo grid",
     focusable: true,
@@ -207,7 +203,6 @@ function addResponsiveGrid(pi: ExtensionAPI): void {
 
 export default function (pi: ExtensionAPI): void {
   createFooterWidget(pi, {
-    id: "demo.status",
     kind: "flow",
     content: (ctx) => [ctx.ui.theme.fg("dim", "modular footer demo")],
     focusable: false,
@@ -219,7 +214,6 @@ export default function (pi: ExtensionAPI): void {
   });
   for (const printWidget of printWidgets) {
     addPrintWidget(pi, {
-      id: `demo.print.${printWidget.suffix.toLowerCase()}`,
       label: `print widget ${printWidget.suffix}`,
       kind: "flow",
       fg: printWidget.fg,
@@ -228,7 +222,6 @@ export default function (pi: ExtensionAPI): void {
   }
 
   addPrintWidget(pi, {
-    id: "demo.print.dedicated",
     label: "print widget dedicated",
     kind: "dedicated",
     fg: "accent",

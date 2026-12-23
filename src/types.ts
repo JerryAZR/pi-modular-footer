@@ -10,7 +10,7 @@ export type FooterRegisterWidgetEvent = {
   /** Stable extension-scoped widget id. */
   id: string;
   kind: FooterWidgetKind;
-  /** Optional human-readable label for diagnostics. */
+  /** Optional human-readable label used in host diagnostics alongside the id. */
   label?: string;
   /** Optional semantic key for dedup/ownership of well-known widgets (e.g. "model", "cwd"). */
   key?: string;

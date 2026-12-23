@@ -38,7 +38,6 @@ import { createFooterWidget, type FooterWidgetHandle } from "pi-modular-footer/a
 
 export default function (pi: ExtensionAPI) {
   const widget: FooterWidgetHandle = createFooterWidget(pi, {
-    id: "my-extension.model",
     kind: "flow",
     label: "Model",
     content: (ctx) => {

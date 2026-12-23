@@ -48,7 +48,6 @@ import { createFooterWidget } from "pi-modular-footer/api";
 
 export default function (pi: ExtensionAPI) {
   const widget = createFooterWidget(pi, {
-    id: "my-provider:model",
     kind: "flow",
     label: "Model",
     content: (ctx) => {
@@ -81,26 +80,25 @@ Useful handle methods:
 
 ## 3. Widget ids, keys, and labels
 
-### `id` — unique ownership handle
+### `id` — generated automatically
 
-The host routes `focus-changed`, `input`, and `width-changed` by `id`. Every widget instance must have a unique id.
+`createFooterWidget` generates a UUID internally for every widget and uses it to route `focus-changed`, `input`, and `width-changed`; **you do not pass an `id`**. The generated id stays stable for the widget handle across sessions, and is exposed as the read-only `widget.id` if you need it for debugging or logs.
 
-- Pattern: `/^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/`.
-- Recommended: generate a UUID per widget and optionally prefix it with a sanitized package slug, e.g. `my-provider-<uuid>`. The provider client-helper package should generate this UUID by default; with this base helper, generate it yourself with `crypto.randomUUID()`.
-- Keep the id stable for the widget handle's lifetime (including across session switches). Do not regenerate it on every `session_start`.
-- `crypto.randomUUID()` is available globally on modern Node; alternatively `import { randomUUID } from "node:crypto"`.
-- A package scope/name (`@scope/pkg`) is not valid as-is; sanitize to `scope.pkg` or use the UUID alone.
-- Only `id` collision (two live widgets with the exact same id) is unsafe in the cooperative model: both clients would filter the same events and could write to the same record. Generated UUIDs make this impossible in normal use.
+- Because ids are unique UUIDs, two providers cannot collide on `id` in normal use, and the losing provider in a keyed override can never write to the winner's widget (different ids).
+- Manual protocol users (section 9) must still supply an id matching `/^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/`; a UUID works.
+
+### `label` — human-readable diagnostics name
+
+`label` is an optional human-readable name such as `"Model"` or `"Subagents list"`. It is used in host diagnostics alongside the opaque generated id (for example conflict warnings), and does not participate in identity, dedupe, layout, or event routing.
 
 ### `key` — optional semantic slot
 
 `key` names a well-known footer slot (for example `model`, `cwd`, `subagents`). Use it only when a widget genuinely claims that semantic slot.
 
-- Collisions are checked on both `id` and `key`.
+- Collisions are checked on `id` (impossible with generated UUIDs) and `key`.
 - Without `override: true`, a conflicting registration is rejected with a diagnostic.
 - With `override: true`, the new widget replaces conflicting widgets and preserves the first conflicting slot's position.
 - Two providers claiming the same key with different ids and `override: true`: last registration wins. The losing provider keeps its own id and cannot update, unregister, or receive focus/input/width events for the winner's widget. If the loser was focused, footer focus exits before replacement.
-- `label` is for diagnostics only; it does not participate in identity or layout.
 
 Widget ordering is **not** a contract: pi may load extensions in any order and providers must not rely on relative placement.
 
@@ -115,8 +113,9 @@ Content is an array of pre-rendered terminal lines. The host measures ANSI-aware
 
 `createFooterWidget` applies a default focus visual: reverse video (SGR 7/27) on all lines of the focused widget. It is zero-width and re-applies reverse after embedded ANSI resets.
 
-- Override with `focusVisual: (lines, { focused, ctx }) => lines`.
-- Disable it with an identity function (`focusVisual: (lines) => lines`) and render your own styling from `content(ctx, { focused })` or `onFocus`.
+- Override with `focusVisual: (lines, { focused, ctx }) => lines` (`focused` can be true or false; it runs on every push).
+- Disable it with an identity function (`focusVisual: (lines) => lines`) and render your own styling from `content(ctx, { focused })`.
+- **`focusVisual` vs `onFocus`:** `focusVisual` is a pure render transform applied automatically to content before it is pushed; it changes appearance only. `onFocus` is an optional side-effect notification called after that automatic update; use it for state/effects (for example closing a preview, pausing work, or notifying an external view). Most widgets do not need `onFocus`; styling should use `focusVisual`/`content(ctx, { focused })`. Calling `refresh()`/`update()` from `onFocus` triggers another push.
 - **Focus styling must be width-stable**: zero-width ANSI style changes or fixed-width marker swaps. Do not change visible width or line count when focus moves; layout boxes are derived from content, so reflow moves navigation targets mid-focus.
 - Whole-widget inverse is intended for simple buttons/status widgets. List/grid widgets should disable it and apply inverse/background only to the selected element (see patterns below).
 
@@ -143,8 +142,8 @@ Content is an array of pre-rendered terminal lines. The host measures ANSI-aware
 
 When templates are available, they still follow the same rules:
 
-- Let the template generate a unique UUID-based `id` unless you need a custom one.
-- Supply a semantic `key` and `override: true` only when deliberately claiming a well-known slot.
+- Templates/helper generate the unique UUID `id` automatically; you never supply one.
+- Supply a diagnostic `label`, and a semantic `key` plus `override: true` only when deliberately claiming a well-known slot.
 - Supply lifecycle/context callbacks; templates should finalize content through the same width-stable focus contract and edge-fallthrough input conventions.
 - Call template factories during the extension factory (see lifecycle note below), not lazily mid-session.
 
@@ -161,7 +160,6 @@ Reference template categories:
 
 ```ts
 createFooterWidget(pi, {
-  id: `my-provider-${crypto.randomUUID()}`,
   kind: "flow",
   label: "status",
   content: (ctx) => [ctx.ui.theme.fg("dim", statusText)],
@@ -176,8 +174,8 @@ import { matchesKey } from "@earendil-works/pi-tui";
 
 let enabled = false;
 const toggle = createFooterWidget(pi, {
-  id: `my-provider-toggle-${crypto.randomUUID()}`,
   kind: "flow",
+  label: "toggle",
   focusable: true,
   content: (ctx, { focused }) => [
     ctx.ui.theme.fg(enabled ? "success" : "muted", `${enabled ? "on" : "off"}`),
@@ -201,8 +199,8 @@ const items = ["one", "two", "three"];
 let list!: FooterWidgetHandle;
 
 list = createFooterWidget(pi, {
-  id: `my-provider-list-${crypto.randomUUID()}`,
   kind: "flow",
+  label: "list",
   focusable: true,
   focusVisual: (lines) => lines, // render item-level selection ourselves
   content: (ctx, { focused }) => [
@@ -270,8 +268,8 @@ const renderGrid = (ctx: ExtensionContext, focused: boolean): string[] => {
 };
 
 grid = createFooterWidget(pi, {
-  id: `my-provider-grid-${crypto.randomUUID()}`,
   kind: "dedicated",
+  label: "grid",
   focusable: true,
   focusVisual: (lines) => lines,
   content: (ctx, { focused }) => renderGrid(ctx, focused),

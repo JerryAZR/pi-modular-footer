@@ -81,7 +81,6 @@ test("createFooterWidget manages lifecycle, focus, input whitelisting, and updat
   const focusEvents: boolean[] = [];
 
   const widget = createFooterWidget(fakePi.pi, {
-    id: "test.print",
     kind: "flow",
     focusable: true,
     content: (ctx) => [ctx.ui.theme.fg("dim", "print test")],
@@ -127,7 +126,6 @@ test("content receives focus state and providers can override the focus visual",
   const env = makeCtx();
 
   createFooterWidget(fakePi.pi, {
-    id: "test.override",
     kind: "flow",
     focusable: true,
     content: (_ctx, state) => [state.focused ? "F" : "U"],
@@ -149,7 +147,6 @@ test("default inverse visual is reapplied after embedded ANSI resets", async () 
   const env = makeCtx();
 
   createFooterWidget(fakePi.pi, {
-    id: "test.styled",
     kind: "flow",
     focusable: true,
     content: ["\x1b[31mred\x1b[0m tail"],
@@ -171,7 +168,6 @@ test("dispose unregisters cleanly, notifies focus loss, and does not resurrect",
   const focusEvents: boolean[] = [];
 
   const widget = createFooterWidget(fakePi.pi, {
-    id: "test.dispose",
     kind: "flow",
     focusable: true,
     content: ["bye"],
@@ -206,7 +202,6 @@ test("update overrides content source until refresh; focus changes re-evaluate c
   let calls = 0;
 
   const widget = createFooterWidget(fakePi.pi, {
-    id: "test.content",
     kind: "flow",
     focusable: true,
     focusVisual: (lines) => lines,
@@ -245,7 +240,6 @@ test("update before session_start is held and can be cleared by refresh", async 
   let calls = 0;
 
   const widget = createFooterWidget(fakePi.pi, {
-    id: "test.early",
     kind: "flow",
     content: (_ctx, state) => {
       calls++;
@@ -272,7 +266,6 @@ test("callbacks receive ctx; setFocusable updates focusability and isFocused tra
   let widthNotice: { width: number; ctx: unknown } | undefined;
 
   const widget = createFooterWidget(fakePi.pi, {
-    id: "test.callbacks",
     kind: "dedicated",
     focusable: true,
     content: ["cb"],
@@ -316,8 +309,10 @@ test("multiple providers with distinct event wrappers share one host", async () 
   const piB = makeFakePi(events);
   const env = makeCtx();
 
-  createFooterWidget(piA.pi, { id: "provider.a", kind: "flow", content: ["A"] });
-  createFooterWidget(piB.pi, { id: "provider.b", kind: "flow", content: ["B"] });
+  const widgetA = createFooterWidget(piA.pi, { kind: "flow", content: ["A"] });
+  const widgetB = createFooterWidget(piB.pi, { kind: "flow", content: ["B"] });
+  assert.notEqual(widgetA.id, widgetB.id);
+  assert.match(widgetA.id, /^[0-9a-f-]{36}$/);
   assert.equal(events.listenerCount(MODULAR_FOOTER_REGISTER_WIDGET), 1);
 
   await piA.emit("session_start", {}, env.ctx);
@@ -335,7 +330,7 @@ test("duplicate session_start does not re-register or warn", async () => {
   const fakePi = makeFakePi(events);
   const env = makeCtx();
 
-  createFooterWidget(fakePi.pi, { id: "test.dup", kind: "flow", content: ["dup"] });
+  createFooterWidget(fakePi.pi, { kind: "flow", content: ["dup"] });
   await fakePi.emit("session_start", {}, env.ctx);
   await fakePi.emit("session_start", {}, env.ctx);
   assert.equal(env.render(40)[0]?.trimEnd(), "dup");

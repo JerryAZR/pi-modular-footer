@@ -40,7 +40,7 @@ The host keeps its bus listeners registered across session transitions. All bus 
 
 - `id` must match `/^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/`. Convention: extension-scoped, e.g. `subagents.list`. Not enforced beyond the pattern.
 - `kind` selects the layout band (`flow` = packed rows from intrinsic content; `dedicated` = full-width band that receives `width-changed`).
-- `label` is optional, for diagnostics only.
+- `label` is optional; the host includes it in diagnostics alongside the id. It does not affect identity, dedupe, layout, or routing.
 - `key` is an optional semantic slot (e.g. `"model"`, `"cwd"`). Must be a non-empty string if present.
 - Collisions are checked on both `id` and `key`:
   - Without `override: true`, a conflicting registration is rejected with a one-time warning naming the existing widget.
@@ -131,7 +131,6 @@ The host keeps its bus listeners registered across session transitions. All bus 
 
 ```ts
 const widget = createFooterWidget(pi, {
-  id: "my-extension.model",
   kind: "flow",
   label: "Model",
   content: (ctx, state) => [
@@ -153,11 +152,11 @@ widget.refresh();                 // re-evaluate content source
 widget.setFocusable(true);        // update focusability
 ```
 
-- Calls `installModularFooter(pi)`.
+- Calls `installModularFooter(pi)` and generates a unique UUID `id` internally (exposed as `widget.id`); providers do not pass an id.
 - Handles `session_start` registration (resolving function content once with `ctx` and `{ focused }`), `session_shutdown` unregistration, and event filtering by `id`. `dispose()` unregisters and removes the helper's lifecycle listeners.
-- Focus changes re-evaluate the configured content source and push an update automatically when no explicit `update()` override is active. The default `focusVisual` applies SGR reverse video to the focused widget's lines (width-stable; re-applied after embedded ANSI resets). Providers override with `focusVisual` or render their own focus styling based on `state.focused` (use `focusVisual: (lines) => lines` to disable the default). Focus styling must not change visible width or line count.
-- `update(lines)` installs an explicit base content override; focus changes still apply `focusVisual` to those lines. `refresh()` clears the override and re-evaluates the configured `content` source with the current focus state. Calling `update()` before `session_start` holds the content for registration.
-- `onInput` defaults to rejecting all keys; return `true` to handle, `false`/`undefined` to emit `unhandled-input` synchronously. `onInput`, `onFocus`, and `onWidth` receive `ctx` as their second argument (`onFocus` fires after the automatic content update).
+- Focus changes re-evaluate the configured content source and push an update automatically when no explicit `update()` override is active. The default `focusVisual` applies SGR reverse video to the focused widget's lines (width-stable; re-applied after embedded ANSI resets). `focusVisual` is a pure render transform `(lines, { focused, ctx }) => lines` applied on every push; providers override it or render their own focus styling based on `state.focused` (use `focusVisual: (lines) => lines` to disable the default). Focus styling must not change visible width or line count.
+- `onFocus(focused, ctx)` is an optional side-effect notification called after the automatic focus update; it is not needed for styling. `update(lines)` installs an explicit base content override; focus changes still apply `focusVisual` to those lines. `refresh()` clears the override and re-evaluates the configured `content` source with the current focus state. Calling `update()` before `session_start` holds the content for registration.
+- `onInput` defaults to rejecting all keys; return `true` to handle, `false`/`undefined` to emit `unhandled-input` synchronously. `onInput`, `onFocus`, and `onWidth` receive `ctx` as their second argument.
 - `setFocusable(boolean)` changes whether focus may land on the widget; `isFocused()` reports current footer focus.
 - `FooterWidgetFocusState` and `FooterWidgetFocusVisual` are exported from `pi-modular-footer/api` alongside the helper options/handle types.
 

@@ -55,6 +55,10 @@ function isRenderable(widget: WidgetRecord): boolean {
   return widget.content.length > 0 && widget.content.some((line) => visibleWidth(line) > 0);
 }
 
+function describeWidget(id: string, label?: string): string {
+  return label ? `${label} (${id})` : id;
+}
+
 /**
  * Cooperative owner of ctx.ui.setFooter().
  *
@@ -246,13 +250,20 @@ export class FooterHost {
       this.warn("register:invalid", "invalid widget registration ignored");
       return;
     }
+    const label = typeof payload.label === "string" ? payload.label : undefined;
     if (payload.key !== undefined && (typeof payload.key !== "string" || payload.key.length === 0)) {
-      this.warn(`register:key:${payload.id}`, `widget '${payload.id}' has invalid key; registration ignored`);
+      this.warn(
+        `register:key:${payload.id}`,
+        `widget '${describeWidget(payload.id, label)}' has invalid key; registration ignored`,
+      );
       return;
     }
     const content = payload.content === undefined ? [] : normalizeContent(payload.content);
     if (content === undefined) {
-      this.warn(`register:content:${payload.id}`, `widget '${payload.id}' has invalid content; registration ignored`);
+      this.warn(
+        `register:content:${payload.id}`,
+        `widget '${describeWidget(payload.id, label)}' has invalid content; registration ignored`,
+      );
       return;
     }
 
@@ -265,7 +276,7 @@ export class FooterHost {
       const existing = conflicts[0]!;
       this.warn(
         `register:conflict:${payload.id}`,
-        `widget '${payload.id}' conflicts with existing widget '${existing.id}'; pass override: true to replace`,
+        `widget '${describeWidget(payload.id, label)}' conflicts with existing widget '${describeWidget(existing.id, existing.label)}'; pass override: true to replace`,
       );
       return;
     }
@@ -313,7 +324,10 @@ export class FooterHost {
     if (payload.content !== undefined) {
       const content = normalizeContent(payload.content);
       if (content === undefined) {
-        this.warn(`update:content:${payload.id}`, `widget '${payload.id}' update has invalid content; ignored`);
+        this.warn(
+          `update:content:${payload.id}`,
+          `widget '${describeWidget(widget.id, widget.label)}' update has invalid content; ignored`,
+        );
         return;
       }
       widget.content = content;

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import {
   MODULAR_FOOTER_FOCUS_CHANGED,
@@ -23,8 +24,8 @@ export type FooterWidgetFocusVisual = (
 ) => FooterWidgetContent;
 
 export type FooterWidgetOptions = {
-  id: string;
   kind: FooterWidgetKind;
+  /** Optional human-readable name used in diagnostics (ids are generated automatically). */
   label?: string;
   /** Optional semantic key for replacing/claiming well-known widgets. */
   key?: string;
@@ -116,6 +117,7 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
  */
 export function createFooterWidget(pi: ExtensionAPI, options: FooterWidgetOptions): FooterWidgetHandle {
   installModularFooter(pi);
+  const id = randomUUID();
 
   let disposed = false;
   let registered = false;
@@ -147,7 +149,7 @@ export function createFooterWidget(pi: ExtensionAPI, options: FooterWidgetOption
   const pushUpdate = () => {
     if (!registered || !sessionCtx) return;
     pi.events.emit(MODULAR_FOOTER_UPDATE_WIDGET, {
-      id: options.id,
+      id,
       content: renderContent(sessionCtx),
     });
   };
@@ -158,7 +160,7 @@ export function createFooterWidget(pi: ExtensionAPI, options: FooterWidgetOption
       pi.events.on(MODULAR_FOOTER_FOCUS_CHANGED, (data) => {
         if (!registered) return;
         const payload = asRecord(data);
-        if (!payload || payload.id !== options.id || typeof payload.focused !== "boolean") return;
+        if (!payload || payload.id !== id || typeof payload.focused !== "boolean") return;
         if (focused === payload.focused) return;
         focused = payload.focused;
         pushUpdate();
@@ -169,7 +171,7 @@ export function createFooterWidget(pi: ExtensionAPI, options: FooterWidgetOption
         const payload = asRecord(data);
         if (
           !payload ||
-          payload.id !== options.id ||
+          payload.id !== id ||
           typeof payload.data !== "string" ||
           typeof payload.token !== "number"
         ) {
@@ -178,7 +180,7 @@ export function createFooterWidget(pi: ExtensionAPI, options: FooterWidgetOption
         const handled = options.onInput ? options.onInput(payload.data, sessionCtx) === true : false;
         if (!handled) {
           pi.events.emit(MODULAR_FOOTER_UNHANDLED_INPUT, {
-            id: options.id,
+            id,
             data: payload.data,
             token: payload.token,
           });
@@ -187,7 +189,7 @@ export function createFooterWidget(pi: ExtensionAPI, options: FooterWidgetOption
       pi.events.on(MODULAR_FOOTER_WIDTH_CHANGED, (data) => {
         if (!registered || !sessionCtx) return;
         const payload = asRecord(data);
-        if (!payload || payload.id !== options.id || typeof payload.width !== "number") return;
+        if (!payload || payload.id !== id || typeof payload.width !== "number") return;
         options.onWidth?.(payload.width, sessionCtx);
       }),
     ];
@@ -203,7 +205,7 @@ export function createFooterWidget(pi: ExtensionAPI, options: FooterWidgetOption
     sessionCtx = undefined;
     if (wasRegistered) {
       try {
-        pi.events.emit(MODULAR_FOOTER_UNREGISTER_WIDGET, { id: options.id });
+        pi.events.emit(MODULAR_FOOTER_UNREGISTER_WIDGET, { id });
       } catch {
         // The extension API may already be inactive during teardown.
       }
@@ -229,7 +231,7 @@ export function createFooterWidget(pi: ExtensionAPI, options: FooterWidgetOption
     registered = true;
     try {
       pi.events.emit(MODULAR_FOOTER_REGISTER_WIDGET, {
-        id: options.id,
+        id,
         kind: options.kind,
         label: options.label,
         key: options.key,
@@ -251,7 +253,7 @@ export function createFooterWidget(pi: ExtensionAPI, options: FooterWidgetOption
   });
 
   return {
-    id: options.id,
+    id,
     update(content) {
       if (disposed) return;
       explicitContent = content;
@@ -267,7 +269,7 @@ export function createFooterWidget(pi: ExtensionAPI, options: FooterWidgetOption
       focusable = next === true;
       if (!registered || !sessionCtx) return;
       pi.events.emit(MODULAR_FOOTER_UPDATE_WIDGET, {
-        id: options.id,
+        id,
         focusable,
       });
     },
