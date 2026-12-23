@@ -6,7 +6,7 @@
  * decline to host navigation/exit. Space/Enter activates the selected item.
  *
  * When unfocused, all items show hollow markers; when focused, the selected
- * item shows the filled marker.
+ * item shows the filled marker with inverse color emphasis.
  *
  * Run with: pi -e examples/flow-list.ts
  */

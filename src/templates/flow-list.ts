@@ -24,8 +24,9 @@ export type FlowListWidgetOptions<T> = {
   /** Marker glyphs; default hollow "▷" / filled "▶". Widths are normalized for stability. */
   markers?: FlowListMarkers;
   /**
-   * Optional emphasis for the focused selected item in addition to the filled
-   * marker. Default "none": marker-only selection/focus display.
+   * Emphasis for the focused selected item in addition to the filled marker.
+   * Default "inverse" (reverse video); set "none" for marker-only display or
+   * "bold" for a lighter emphasis.
    */
   selectionEmphasis?: FlowListSelectionEmphasis;
   /** Text shown when the list is empty; omitted means render nothing. */
@@ -99,7 +100,7 @@ export function createFlowListWidget<T>(
     marker + " ".repeat(Math.max(0, markerWidth - visibleWidth(marker)));
   const selectedMark = paddedMarker(selectedMarker);
   const unselectedMark = paddedMarker(unselectedMarker);
-  const emphasis = options.selectionEmphasis ?? "none";
+  const emphasis = options.selectionEmphasis ?? "inverse";
   const visibleTitle = normalizeTitle(options.title);
 
   const tokenOf = (item: T, index: number): string | number =>

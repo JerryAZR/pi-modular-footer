@@ -159,10 +159,10 @@ focused:    Run: ▷ typecheck  ▶ build  ▷ test  ▷ package
 ```
 
 - Unfocused means no visible selection: all markers are hollow.
-- Focused selected item uses the filled marker; the internal selection is remembered across blur and restored on refocus.
+- Focused selected item uses the filled marker plus inverse video (reverse color) by default; the internal selection is remembered across blur and restored on refocus.
 - `Left`/`Right` move selection and decline at the ends (edge fallthrough); `Up`/`Down`/`Escape` decline to host navigation/exit; `Space`/`Enter` activate.
 - Empty lists become non-focusable; provide `emptyText` to render a muted placeholder.
-- `selectionEmphasis` defaults to `"none"` (marker only); use `"bold"` or `"inverse"` if the filled marker alone is not clear enough in a theme/font.
+- `selectionEmphasis` defaults to `"inverse"`; set `"none"` for marker-only display or `"bold"` for lighter emphasis.
 
 ```ts
 import { createFlowListWidget } from "pi-modular-footer/api";
@@ -173,7 +173,7 @@ const list = createFlowListWidget(pi, {
   items: ["typecheck", "build", "test", "package"],
   key: (task) => task,              // preserve selection across setItems/reorder
   renderItem: (task) => task,       // label text only; template adds marker/chrome
-  selectionEmphasis: "none",
+  selectionEmphasis: "inverse", // default: "none" | "bold" | "inverse"
   markers: { unselected: "▷", selected: "▶" }, // optional glyph override
   onSelectionChange: (task, index, ctx) => {},
   onActivate: (task, index, ctx) => ctx.ui.notify(`run ${task}`, "info"),
