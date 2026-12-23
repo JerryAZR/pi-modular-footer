@@ -23,7 +23,7 @@ Keyboard interaction: while the composer is focused, Alt+Down enters footer focu
 
 Widget ordering is not a contract: pi may load extensions in any order, the host renders widgets in registration order, and providers must not rely on relative placement or extension load order. Registrations may declare an optional semantic `key`; collisions on `id` or `key` are rejected unless `override: true` is set.
 
-The host registers default keyed flow widgets for `cwd`, `git` (branch plus dirty/conflict/ahead/behind state), `context` (10-cell `━` progress line + percentage + used/cap tokens, green/yellow/red thresholds), and `model` (model id with thinking level, colored with Pi's thinking-level palette). Providers can replace any default by claiming the same `key` with `override: true`.
+The host registers default keyed flow widgets in order: `cwd`, `git` (branch plus dirty/conflict/ahead/behind state), `model` (model id with thinking level, colored with Pi's thinking-level palette), and `context` (10-cell `━` progress line + percentage + used/cap tokens, green/yellow/red thresholds). Providers can replace any default by claiming the same `key` with `override: true`.
 
 ## Docs
 

@@ -189,7 +189,7 @@ test("default widgets render cwd, git state, and model with thinking level color
   const raw = env.render()[0]!;
   assert.equal(
     stripAnsi(raw).trimEnd(),
-    `${env.expectedCwd} │ main │ context: ━━━━━━━━━━ 40% 51.2K/128K │ model-a • high`,
+    `${env.expectedCwd} │ main │ model-a • high │ context: ━━━━━━━━━━ 40% 51.2K/128K`,
   );
   assert.ok(raw.includes(colored("muted", env.expectedCwd)));
   assert.ok(raw.includes(colored("muted", "main")));

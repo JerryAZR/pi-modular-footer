@@ -14,8 +14,8 @@ export type DefaultWidgetDefinition = {
 export const DEFAULT_WIDGETS: readonly DefaultWidgetDefinition[] = [
   { key: "cwd", id: "modular-footer.cwd", label: "cwd", kind: "flow" },
   { key: "git", id: "modular-footer.git", label: "git state", kind: "flow" },
-  { key: "context", id: "modular-footer.context", label: "context", kind: "flow" },
   { key: "model", id: "modular-footer.model", label: "model and thinking", kind: "flow" },
+  { key: "context", id: "modular-footer.context", label: "context", kind: "flow" },
 ];
 
 const CONTEXT_BAR_WIDTH = 10;
