@@ -38,8 +38,8 @@ export type FooterWidgetOptions = {
    */
   content?: FooterWidgetContentSource;
   /**
-   * Focus visual applied to resolved content before pushing. Defaults to reverse
-   * video ("selected" look) on focus, which is zero-width. Pass an identity
+   * Focus visual applied to resolved content before pushing. Defaults to bold
+   * on focus, which is zero-width and keeps original colors. Pass an identity
    * function to render focus styling inside `content` yourself.
    */
   focusVisual?: FooterWidgetFocusVisual;
@@ -65,21 +65,24 @@ export type FooterWidgetHandle = {
   dispose(): void;
 };
 
-const INVERSE_ON = "\x1b[7m";
-const INVERSE_OFF = "\x1b[27m";
+const BOLD_ON = "\x1b[1m";
+const BOLD_OFF = "\x1b[22m";
 const SGR_RE = /\x1b\[([0-9;]*)m/g;
 
-function resetsInverse(params: string): boolean {
+function resetsBold(params: string): boolean {
   if (params === "") return true;
-  return params.split(";").some((part) => Number(part) === 0 || Number(part) === 27);
+  return params.split(";").some((part) => {
+    const code = Number(part);
+    return code === 0 || code === 22;
+  });
 }
 
-function inverseLines(lines: FooterWidgetContent): string[] {
+function boldLines(lines: FooterWidgetContent): string[] {
   return lines.map(
     (line) =>
-      `${INVERSE_ON}${line.replace(SGR_RE, (match: string, params: string) =>
-        resetsInverse(params) ? `${match}${INVERSE_ON}` : match,
-      )}${INVERSE_OFF}`,
+      `${BOLD_ON}${line.replace(SGR_RE, (match: string, params: string) =>
+        resetsBold(params) ? `${match}${BOLD_ON}` : match,
+      )}${BOLD_OFF}`,
   );
 }
 
@@ -87,7 +90,7 @@ function defaultFocusVisual(
   lines: FooterWidgetContent,
   state: { focused: boolean },
 ): FooterWidgetContent {
-  return state.focused ? inverseLines(lines) : lines;
+  return state.focused ? boldLines(lines) : lines;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -104,10 +107,9 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
  * Input is rejected by default (emits unhandled-input synchronously) so the host
  * can handle navigation; whitelist keys by returning true from onInput.
  *
- * Focus appearance defaults to reverse video on the focused widget's lines
- * (width-stable; approximates terminal selection using the terminal's own
- * foreground/background swap). Providers can override it with `focusVisual` or
- * via the `focused` state passed to a `content` callback.
+ * Focus appearance defaults to bold on the focused widget's lines
+ * (width-stable; keeps the provider's original colors). Providers can override
+ * it with `focusVisual` or via the `focused` state passed to a `content` callback.
  *
  * Content source semantics:
  *   - `content` callback is re-evaluated on focus changes and `refresh()`.

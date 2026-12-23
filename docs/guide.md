@@ -111,13 +111,13 @@ Content is an array of pre-rendered terminal lines. The host measures ANSI-aware
 
 ## 5. Focus visual and width stability
 
-`createFooterWidget` applies a default focus visual: reverse video (SGR 7/27) on all lines of the focused widget. It is zero-width and re-applies reverse after embedded ANSI resets.
+`createFooterWidget` applies a default focus visual: bold (SGR 1/22) on all lines of the focused widget. It is zero-width, preserves original colors, and re-applies bold after embedded ANSI resets.
 
 - Override with `focusVisual: (lines, { focused, ctx }) => lines` (`focused` can be true or false; it runs on every push).
 - Disable it with an identity function (`focusVisual: (lines) => lines`) and render your own styling from `content(ctx, { focused })`.
 - **`focusVisual` vs `onFocus`:** `focusVisual` is a pure render transform applied automatically to content before it is pushed; it changes appearance only. `onFocus` is an optional side-effect notification called after that automatic update; use it for state/effects (for example closing a preview, pausing work, or notifying an external view). Most widgets do not need `onFocus`; styling should use `focusVisual`/`content(ctx, { focused })`. Calling `refresh()`/`update()` from `onFocus` triggers another push.
 - **Focus styling must be width-stable**: zero-width ANSI style changes or fixed-width marker swaps. Do not change visible width or line count when focus moves; layout boxes are derived from content, so reflow moves navigation targets mid-focus.
-- Whole-widget inverse is intended for simple buttons/status widgets. List/grid widgets should disable it and apply inverse/background only to the selected element (see patterns below).
+- Whole-widget bold is intended for simple buttons/status widgets. List/grid widgets should disable it and apply marker/emphasis styling only to the selected element (see patterns below).
 
 ## 6. Keyboard interaction conventions
 
@@ -191,7 +191,7 @@ Markers are width-normalized automatically if custom glyphs have different visib
 Other template categories still serve as custom patterns until shipped:
 
 1. **Status/readout (non-focusable flow):** text from `ctx`/events via `refresh()`.
-2. **Button/toggle (focusable flow):** default whole-widget inverse focus; handle activation (`Space`/`Enter`) and update state.
+2. **Button/toggle (focusable flow):** default whole-widget bold focus; handle activation (`Space`/`Enter`) and update state.
 3. **Responsive grid/list (`N×1` or `R×C`, dedicated):** `onWidth` sets width then `refresh()`; selection persists across reflow; boundary fallthrough; last column/cell truncation handled provider-side.
 
 ## 8. Defining custom widgets
@@ -229,7 +229,7 @@ const toggle = createFooterWidget(pi, {
 });
 ```
 
-Default focus visual inverts the whole toggle when focused.
+Default focus visual bolds the whole toggle when focused.
 
 ### Horizontal list (custom, without template)
 

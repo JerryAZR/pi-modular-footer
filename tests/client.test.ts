@@ -100,7 +100,7 @@ test("createFooterWidget manages lifecycle, focus, input whitelisting, and updat
   assert.deepEqual(env.send(KEYS.altDown), { consume: true });
   assert.deepEqual(focusEvents, [true]);
   const focusedLine = env.render(40)[0]!;
-  assert.match(focusedLine, /\x1b\[7m/);
+  assert.match(focusedLine, /\x1b\[1m/);
   assert.equal(visibleWidth(focusedLine), visibleWidth(unfocusedLine));
 
   // Space is whitelisted by onInput.
@@ -141,7 +141,7 @@ test("content receives focus state and providers can override the focus visual",
   await fakePi.emit("session_shutdown", {});
 });
 
-test("default inverse visual is reapplied after embedded ANSI resets", async () => {
+test("default bold visual is reapplied after embedded ANSI resets", async () => {
   const events = new FakeEvents();
   const fakePi = makeFakePi(events);
   const env = makeCtx();
@@ -156,7 +156,7 @@ test("default inverse visual is reapplied after embedded ANSI resets", async () 
   const unfocusedLine = env.render(60)[0]!;
   env.send(KEYS.altDown);
   const focusedLine = env.render(60)[0]!;
-  assert.match(focusedLine, /\x1b\[0m\x1b\[7m/);
+  assert.match(focusedLine, /\x1b\[0m\x1b\[1m/);
   assert.equal(visibleWidth(focusedLine), visibleWidth(unfocusedLine));
   await fakePi.emit("session_shutdown", {});
 });

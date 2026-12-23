@@ -1,6 +1,6 @@
 /**
- * Print buttons demo: focusable flow widgets using the default inverse focus
- * visual, with foreground/background colors swapped by reverse video on focus.
+ * Print buttons demo: focusable flow widgets using the default bold focus
+ * visual, keeping their foreground/background colors on focus.
  *
  * Alt+Down enters footer focus; arrow keys navigate; Space prints the focused
  * button; Escape exits footer focus.

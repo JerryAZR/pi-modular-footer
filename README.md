@@ -19,7 +19,7 @@ The footer is a vertical sequence of lines:
 
 Providers push rendered terminal lines and own their widget's styling and interaction state (selection, toggles, etc.). The host caches content, measures with ANSI-aware `visibleWidth`, truncates with `truncateToWidth`, pads to full width, and records widget boxes for focus navigation and future hit-testing. Only dedicated widgets are notified of footer width changes; flow widgets are laid out by the host from intrinsic content.
 
-Keyboard interaction: while the composer is focused, Alt+Down enters footer focus (plain Down also enters when the composer is empty and no autocomplete is open). Navigation is directional: the focused widget gets keys first; after it declines, Left/Right move within a row, Up/Down move between rows, and Escape exits footer focus. The client helper provides a width-stable reverse-video focus visual by default; providers can override it via `focusVisual` or render their own focus styling from `focus-changed`.
+Keyboard interaction: while the composer is focused, Alt+Down enters footer focus (plain Down also enters when the composer is empty and no autocomplete is open). Navigation is directional: the focused widget gets keys first; after it declines, Left/Right move within a row, Up/Down move between rows, and Escape exits footer focus. The client helper provides a width-stable bold focus visual by default; providers can override it via `focusVisual` or render their own focus styling from `focus-changed`.
 
 Widget ordering is not a contract: pi may load extensions in any order, the host renders widgets in registration order, and providers must not rely on relative placement or extension load order. Registrations may declare an optional semantic `key`; collisions on `id` or `key` are rejected unless `override: true` is set.
 
@@ -57,7 +57,7 @@ export default function (pi: ExtensionAPI) {
 See `examples/` for small standalone demos, one per usage:
 
 - `pi -e examples/status-widget.ts` — minimal non-focusable flow status widget
-- `pi -e examples/print-buttons.ts` — focusable flow buttons with default inverse focus visual
+- `pi -e examples/print-buttons.ts` — focusable flow buttons with default bold focus visual
 - `pi -e examples/flow-list.ts` — prebuilt flow list template with ▷/▶ marker selection and edge fallthrough
 - `pi -e examples/responsive-grid.ts` — dedicated grid reflowing on `width-changed`
 - `pi -e examples/live-clock.ts` — non-focusable flow widget pushing a time update every second
