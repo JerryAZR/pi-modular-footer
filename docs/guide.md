@@ -142,7 +142,7 @@ Content is an array of pre-rendered terminal lines. The host measures ANSI-aware
 
 Templates build on `createFooterWidget` and own their visual/interaction chrome while obeying the same width-stable, edge-fallthrough contracts.
 
-**Available now:** `createFlowListWidget` (horizontal flow list). The responsive grid template is planned; `examples/responsive-grid.ts` remains the custom reference for now.
+**Available now:** `createFlowListWidget` (horizontal flow list), `createFooterGridWidget` (dedicated equal-width tree grid), and `createVerticalListWidget` (single-column tree list built on the grid).
 
 Template rules:
 
@@ -190,11 +190,70 @@ list.dispose();
 
 Markers are width-normalized automatically if custom glyphs have different visible widths. `renderItem` returns label content only (may contain ANSI); the template applies marker, spacing, truncation, and selection/focus styling so width does not change on focus transitions.
 
-Other template categories still serve as custom patterns until shipped:
+### `createFooterGridWidget`
+
+Dedicated full-width tree grid with equal-width cells:
+
+```
+Run
+├─ ▶ build      typecheck     lint
+├─   test       package       deploy
+└─   docs       release       clean
+```
+
+- Cells are equal width and reflow columns/rows on `width-changed`; selection is preserved by `key`.
+- Unfocused cells all have blank reserved markers; focused selected cell shows `▶` plus `selectionEmphasis` (default `"bold"`).
+- All four arrows move inside the grid and decline at boundaries for host edge fallthrough; `Space`/`Enter` activate; `Escape` declines to host exit.
+- Height grows with rows (no scrolling window yet).
+- Title is always useful. If `title` is omitted, the first line is a full-width cap:
+
+```
+┌────────────
+├─ ▶ build
+├─   typecheck
+└─   test
+```
+
+```ts
+import { createFooterGridWidget } from "pi-modular-footer/api";
+
+const grid = createFooterGridWidget(pi, {
+  title: "Run",
+  items: tasks,
+  key: (task) => task.id,
+  renderItem: (task) => task.name,
+  columns: "auto",          // or a number
+  minCellWidth: 12,         // includes the marker slot
+  gap: 2,
+  markers: { selected: "▶" }, // unselected defaults to a blank reserved slot
+  selectionEmphasis: "bold",
+  emptyText: "(none)",
+  onSelectionChange: (task, index, ctx) => {},
+  onActivate: (task, index, ctx) => {},
+});
+```
+
+### `createVerticalListWidget`
+
+Single-column tree list using the same template/interface as the grid (`columns: 1` internally). Use it for vertical lists; keep the dedicated wrapper even if its formatting diverges later.
+
+```ts
+import { createVerticalListWidget } from "pi-modular-footer/api";
+
+createVerticalListWidget(pi, {
+  title: "Run",
+  items: ["build", "typecheck", "test", "package"],
+  key: (task) => task,
+  renderItem: (task) => task,
+  onActivate: (task, index, ctx) => ctx.ui.notify(`run ${task}`, "info"),
+});
+```
+
+Still custom patterns (no dedicated template yet):
 
 1. **Status/readout (non-focusable flow):** text from `ctx`/events via `refresh()`.
 2. **Button/toggle (focusable flow):** default whole-widget bold focus; handle activation (`Space`/`Enter`) and update state.
-3. **Responsive grid/list (`N×1` or `R×C`, dedicated):** `onWidth` sets width then `refresh()`; selection persists across reflow; boundary fallthrough; last column/cell truncation handled provider-side.
+3. **Custom rendering:** use `createFooterWidget` directly when item layout/input differs from the tree/grid conventions.
 
 ## 8. Defining custom widgets
 
@@ -276,7 +335,7 @@ list = createFooterWidget(pi, {
 });
 ```
 
-### Responsive dedicated grid (consumes all four arrows)
+### Responsive dedicated grid (custom, without template)
 
 ```ts
 let width: number | undefined;
@@ -385,6 +444,7 @@ Prefer `createFooterWidget` unless you need something the helper deliberately do
   - `pi -e examples/print-buttons.ts`
   - `pi -e examples/flow-list.ts`
   - `pi -e examples/responsive-grid.ts`
+  - `pi -e examples/vertical-list.ts`
   - `pi -e examples/live-clock.ts`
 - Host diagnostics are delivered through `ctx.ui.notify` (or `console.warn` without UI) with a `[modular-footer]` prefix; collision and invalid-registration warnings are deduplicated per widget/attempt.
 - Run this package's checks with `npm run typecheck` and `npm test`.

@@ -23,6 +23,19 @@ export {
 } from "./templates/flow-list.ts";
 
 export {
+  createFooterGridWidget,
+  type GridMarkers,
+  type GridWidgetHandle,
+  type GridWidgetOptions,
+} from "./templates/grid.ts";
+
+export {
+  createVerticalListWidget,
+  type VerticalListWidgetHandle,
+  type VerticalListWidgetOptions,
+} from "./templates/vertical-list.ts";
+
+export {
   createFooterWidget,
   type FooterWidgetContentSource,
   type FooterWidgetFocusState,

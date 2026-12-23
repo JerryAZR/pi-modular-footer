@@ -59,7 +59,8 @@ See `examples/` for small standalone demos, one per usage:
 - `pi -e examples/status-widget.ts` — minimal non-focusable flow status widget
 - `pi -e examples/print-buttons.ts` — focusable flow buttons with default bold focus visual
 - `pi -e examples/flow-list.ts` — prebuilt flow list template with ▷/▶ marker selection and edge fallthrough
-- `pi -e examples/responsive-grid.ts` — dedicated grid reflowing on `width-changed`
+- `pi -e examples/responsive-grid.ts` — prebuilt tree-grid template reflowing equal-width cells on `width-changed`
+- `pi -e examples/vertical-list.ts` — prebuilt single-column tree list template
 - `pi -e examples/live-clock.ts` — non-focusable flow widget pushing a time update every second
 
 ## Development
