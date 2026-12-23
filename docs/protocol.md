@@ -2,13 +2,21 @@
 
 Runtime communication uses `pi.events` with the channel constants in `src/events.ts`. Payload types are defined in `src/types.ts` and exported from `pi-modular-footer/api`.
 
-Status note: register/update/unregister and `width-changed` are implemented. The focus/input/mouse channels exist as typed constants and payload types but are **reserved/scaffolded** — not wired in the host yet. See [status.md](status.md).
+Status note: register/update/unregister, `width-changed`, `focus-changed`, `input`, and `unhandled-input` are implemented. Mouse channels exist as typed constants and payload types but are **reserved/scaffolded** — not wired in the host yet. See [status.md](status.md).
+
+## Provider entry points
+
+- **Recommended:** `createFooterWidget(pi, options)` from `pi-modular-footer/api`. It installs the host if needed, registers on `session_start`, unregisters on `session_shutdown`, filters host events for the widget id, and rejects unhandled keys by default.
+- **Manual:** call `installModularFooter(pi)` in the extension factory, then emit `register-widget` on `session_start`, `update-widget` as state changes, and `unregister-widget` on `session_shutdown`.
+
+`installModularFooter` is idempotent per shared `pi.events` bus and handles multiple provider/module copies and extension reloads.
 
 ## Provider lifecycle
 
-1. **Register during `session_start`**, not during extension factory execution. The host registers its bus listeners when its own extension loads, so it is listening before any `session_start` handler runs regardless of extension load order.
-2. **Update** content whenever the widget's state changes (agent events, selection moves, etc.).
-3. **Unregister during `session_shutdown`.** The host also clears its widget registry on shutdown.
+1. Call `installModularFooter(pi)` (or `createFooterWidget`) during extension factory execution. The host registers its bus listeners at load, so it is listening before any `session_start` handler runs regardless of extension load order.
+2. **Register during `session_start`** with content available for that session.
+3. **Update** content whenever the widget's state changes (agent events, selection moves, etc.).
+4. **Unregister during `session_shutdown`.** The host also clears its widget registry on shutdown.
 
 The host keeps its bus listeners registered across session transitions. All bus emissions are synchronous fire-and-forget calls.
 
@@ -19,15 +27,26 @@ The host keeps its bus listeners registered across session transitions. All bus 
 #### `modular-footer:register-widget`
 
 ```ts
-{ id: string; kind: "flow" | "dedicated"; label?: string; content?: readonly string[]; focusable?: boolean }
+{
+  id: string;
+  kind: "flow" | "dedicated";
+  label?: string;
+  key?: string;
+  override?: boolean;
+  content?: readonly string[];
+  focusable?: boolean;
+}
 ```
 
-- `id` must match `/^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/`. Convention: extension-scoped, e.g. `subagents.list`. Not enforced by the host.
+- `id` must match `/^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/`. Convention: extension-scoped, e.g. `subagents.list`. Not enforced beyond the pattern.
 - `kind` selects the layout band (`flow` = packed rows from intrinsic content; `dedicated` = full-width band that receives `width-changed`).
 - `label` is optional, for diagnostics only.
+- `key` is an optional semantic slot (e.g. `"model"`, `"cwd"`). Must be a non-empty string if present.
+- Collisions are checked on both `id` and `key`:
+  - Without `override: true`, a conflicting registration is rejected with a one-time warning naming the existing widget.
+  - With `override: true`, conflicting widgets are replaced; if the id differs (key override), the new widget takes the first conflicting slot position.
 - `content` defaults to `[]`. It must be an array of strings; newlines inside a line are normalized to spaces. Invalid content rejects the registration (with a one-time warning per widget).
-- `focusable` defaults to `false`; only focusable widgets participate in keyboard focus traversal (planned).
-- Registering an existing `id` replaces the previous record ("latest wins") with a warning; subsequent updates for that id address the shared record.
+- `focusable` defaults to `false`; only focusable widgets with rendered content participate in keyboard focus navigation.
 - Invalid payloads are ignored with a one-time warning.
 
 #### `modular-footer:update-widget`
@@ -36,8 +55,9 @@ The host keeps its bus listeners registered across session transitions. All bus 
 { id: string; content?: readonly string[]; focusable?: boolean }
 ```
 
-- Updates content and/or focusability of an existing widget. `kind` cannot be changed; unregister and re-register instead.
+- Updates content and/or focusability of an existing widget. `kind`, `key`, and ownership cannot be changed; unregister and re-register instead.
 - Unknown `id` is ignored with a warning. Invalid content rejects the whole update (with a warning).
+- If the focused widget becomes non-focusable or its content becomes empty, footer focus exits.
 - Widget ids are shared bus-wide; providers are trusted to update only their own widgets.
 
 #### `modular-footer:unregister-widget`
@@ -46,7 +66,16 @@ The host keeps its bus listeners registered across session transitions. All bus 
 { id: string } | string
 ```
 
-- Removing an unknown id is silently ignored.
+- Removing an unknown id is silently ignored. Removing the focused widget exits footer focus.
+
+#### `modular-footer:unhandled-input` (implemented)
+
+```ts
+{ id: string; data: string; token: number }
+```
+
+- Emitted synchronously by the focused widget to decline an `input` event. Must echo the `id` and `token` from the triggering `input` event.
+- Late, wrong-token, or wrong-id replies are ignored (the key is treated as handled). Provider client helpers reject all keys by default, so providers whitelist handled keys.
 
 ### Host → provider
 
@@ -60,22 +89,24 @@ The host keeps its bus listeners registered across session transitions. All bus 
 - Emitted after a render when the footer width changes, batched out-of-band and deduped per widget. Also emitted once for dedicated widgets registered later.
 - Dedicated widgets may use the width to format or re-push content.
 
-#### `modular-footer:focus-changed` (planned)
+#### `modular-footer:focus-changed` (implemented)
 
 ```ts
 { id: string; focused: boolean }
 ```
 
-- Tells a widget it gained or lost footer focus so it can re-push focus-styled content. The host does not add focus chrome itself.
+- Tells a widget it gained or lost footer focus so it can re-push focus-styled content. A widget loses focus on move, Escape, shutdown, disposal, or when it disappears/becomes non-focusable/empty. The host does not add focus chrome itself.
 
-#### `modular-footer:input` (planned)
+#### `modular-footer:input` (implemented)
 
 ```ts
 { id: string; data: string; token: number }
 ```
 
-- Raw terminal key data routed to the currently focused widget. The footer consumes all key input while focused; nothing reaches the editor.
-- The provider handles the key itself (including its own inner navigation) or declines by emitting `unhandled-input` with the same `id` and `token`, synchronously within this event so the host can run footer-level fallback in the same keypress.
+- Raw terminal key data routed to the currently focused widget while footer focus is active. The footer consumes all key input while focused; nothing reaches the editor.
+- The provider handles the key itself (including its own inner navigation) or declines by emitting `unhandled-input` with the same `id` and `token`, synchronously within this event.
+- After a decline, host fallback handles: Left/Right (same row; flow rows, dedicated bands are rows of one), Up/Down (adjacent row; horizontal overlap then nearest center), Escape (exit footer focus); Tab and other declined keys are consumed no-ops.
+- Entry into footer focus (composer must be focused, at least one focusable rendered widget must exist): Alt+Down always; plain Down only when the composer is empty and no autocomplete menu is open. Entry selects the first focusable widget in layout order.
 
 #### `modular-footer:mouse` (planned)
 
@@ -88,14 +119,6 @@ The host keeps its bus listeners registered across session transitions. All bus 
 
 ### Provider → host (fallback, planned)
 
-#### `modular-footer:unhandled-input`
-
-```ts
-{ id: string; data: string; token: number }
-```
-
-- Emitted synchronously by the focused provider to decline an input event; the host then runs footer-level fallback (e.g. focus movement). Must echo the `id` and `token` from the triggering `input` event.
-
 #### `modular-footer:unhandled-mouse`
 
 ```ts
@@ -104,12 +127,36 @@ The host keeps its bus listeners registered across session transitions. All bus 
 
 - Same correlation rules as `unhandled-input`, for mouse.
 
+## Provider client helper
+
+```ts
+const widget = createFooterWidget(pi, {
+  id: "my-extension.model",
+  kind: "flow",
+  label: "Model",
+  content: (ctx) => [`${ctx.ui.theme.fg("dim", "model:")} ${ctx.ui.theme.fg("accent", ctx.model?.id ?? "none")}`],
+  onFocus: (focused) => { /* re-push content via widget.update(...) if focus changes styling */ },
+  onInput: (data) => {
+    if (!matchesKey(data, "space")) return false; // reject -> host handles navigation
+    // ...whitelisted key action...
+    return true;
+  },
+});
+widget.update(["new content"]);
+```
+
+- Calls `installModularFooter(pi)`.
+- Handles `session_start` registration (resolving function content with ctx), `session_shutdown` unregistration, and event filtering by `id`.
+- `onInput` defaults to rejecting all keys; return `true` to handle, `false`/`undefined` to emit `unhandled-input` synchronously.
+- `onFocus` and `onWidth` receive focus/width events for this widget.
+- `update(content)` before `session_start` is held and used at registration.
+
 ## Provider checklist
 
-- Register on `session_start`, unregister on `session_shutdown`.
-- Use extension-scoped ids.
+- Call `installModularFooter(pi)` or use `createFooterWidget` in the factory; register during `session_start` (manual path), unregister on `session_shutdown`.
+- Use extension-scoped ids; declare `key`/`override: true` to replace a known keyed widget.
 - Own your content styling (including focus/selection appearance) and your interaction state.
 - Do not rely on widget ordering or extension load order.
-- Flow widgets: push intrinsic content; let the host wrap/reposition. They never receive `width-changed` and must not size content to the window. Dedicated widgets: may format to the footer width from `width-changed`.
-- When declining input, synchronously emit `unhandled-input` with the matching `id`/`token`.
+- Flow widgets: push intrinsic content; let the host wrap/reposition. They never receive `width-changed`. Dedicated widgets: may format to the footer width from `width-changed`.
+- Whitelist handled keys in input handlers; when declining, synchronously emit `unhandled-input` with the matching `id`/`token`.
 - Keep pushed content bounded; oversized lines are truncated by the host.

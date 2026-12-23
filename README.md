@@ -6,7 +6,7 @@ A cooperative, modular Pi footer host. One extension owns `ctx.ui.setFooter(...)
 
 Only one extension can own `ctx.ui.setFooter(...)`. Extensions that want footer space — a text status, a multi-line list, a toggle control — otherwise overwrite each other's footer changes.
 
-This package is that one shared owner. Other extensions register **widgets** over `pi.events`, push their own pre-rendered content, and get layout, width notifications for full-width widgets, and (planned) focus/input routing from the host.
+This package is that one shared owner. Other extensions register **widgets** over `pi.events`, push their own pre-rendered content, and get layout, width notifications for full-width widgets, and keyboard focus/input routing from the host. Providers can depend on this package as a library and call `installModularFooter(pi)` or `createFooterWidget(pi, ...)`; installing the package directly as an extension also works.
 
 Origin use case: a subagents extension shows active subagents as a navigable list in the footer and, on selection, opens that subagent's transcript. The subagent extension implements the transcript view; the footer host provides the shared list surface and interaction routing without displacing the footers of other extensions.
 
@@ -17,9 +17,11 @@ The footer is a vertical sequence of lines:
 1. **Flow area** — `flow` widgets are packed left-to-right into host-maintained lines with a dim ` │ ` separator. If a widget does not fit on the current line, the host moves the whole widget to the next flow line.
 2. **Dedicated widgets** — each `dedicated` widget gets its own full-width band after the flow area and may render any number of lines.
 
-Providers push rendered terminal lines and own their widget's styling and interaction state (selection, toggles, etc.). The host caches content, measures with ANSI-aware `visibleWidth`, truncates with `truncateToWidth`, pads to full width, and records widget boxes for hit-testing. Only dedicated widgets are notified of footer width changes; flow widgets are laid out by the host from intrinsic content.
+Providers push rendered terminal lines and own their widget's styling and interaction state (selection, toggles, etc.). The host caches content, measures with ANSI-aware `visibleWidth`, truncates with `truncateToWidth`, pads to full width, and records widget boxes for focus navigation and future hit-testing. Only dedicated widgets are notified of footer width changes; flow widgets are laid out by the host from intrinsic content.
 
-Widget ordering is not a contract: pi may load extensions in any order, the host renders widgets in registration order, and providers must not rely on relative placement or extension load order.
+Keyboard interaction: while the composer is focused, Alt+Down enters footer focus (plain Down also enters when the composer is empty and no autocomplete is open). Navigation is directional: the focused widget gets keys first; after it declines, Left/Right move within a row, Up/Down move between rows, and Escape exits footer focus. Widgets declare focus styling themselves via `focus-changed`.
+
+Widget ordering is not a contract: pi may load extensions in any order, the host renders widgets in registration order, and providers must not rely on relative placement or extension load order. Registrations may declare an optional semantic `key`; collisions on `id` or `key` are rejected unless `override: true` is set.
 
 ## Docs
 
@@ -30,43 +32,38 @@ Widget ordering is not a contract: pi may load extensions in any order, the host
 ## Example provider
 
 ```ts
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import {
-  MODULAR_FOOTER_REGISTER_WIDGET,
-  MODULAR_FOOTER_UNREGISTER_WIDGET,
-  MODULAR_FOOTER_UPDATE_WIDGET,
-} from "pi-modular-footer/api";
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { createFooterWidget, type FooterWidgetHandle } from "pi-modular-footer/api";
 
 export default function (pi: ExtensionAPI) {
-  const render = (theme: any, modelId: string) => [
-    `${theme.fg("dim", "model:")} ${theme.fg("accent", modelId)}`,
-  ];
+  let ctx: ExtensionContext | undefined;
+  let widget: FooterWidgetHandle;
+  const render = () => {
+    if (!ctx) return ["model: none"];
+    const theme = ctx.ui.theme;
+    return [`${theme.fg("dim", "model:")} ${theme.fg("accent", ctx.model?.id ?? "none")}`];
+  };
 
-  pi.on("session_start", async (_event, ctx) => {
-    pi.events.emit(MODULAR_FOOTER_REGISTER_WIDGET, {
-      id: "my-extension.model",
-      kind: "flow",
-      label: "Model",
-      content: render(ctx.ui.theme, ctx.model?.id ?? "none"),
-    });
+  widget = createFooterWidget(pi, {
+    id: "my-extension.model",
+    kind: "flow",
+    label: "Model",
+    content: (sessionCtx) => {
+      ctx = sessionCtx;
+      return render();
+    },
   });
 
-  pi.on("model_select", async (_event, ctx) => {
-    pi.events.emit(MODULAR_FOOTER_UPDATE_WIDGET, {
-      id: "my-extension.model",
-      content: render(ctx.ui.theme, ctx.model?.id ?? "none"),
-    });
-  });
-
-  pi.on("session_shutdown", async () => {
-    pi.events.emit(MODULAR_FOOTER_UNREGISTER_WIDGET, { id: "my-extension.model" });
+  pi.on("model_select", async (_event, sessionCtx) => {
+    ctx = sessionCtx;
+    widget.update(render());
   });
 }
 ```
 
-Providers should register during `session_start` (not during extension factory execution). The host registers its bus listeners when its own extension loads, so it is already listening before any `session_start` handler runs regardless of extension load order.
+`createFooterWidget` calls `installModularFooter(pi)` and handles registration on `session_start` and unregistration on `session_shutdown`. With manual event emissions, providers should register during `session_start` (not during extension factory execution); the host listens from extension load, before any `session_start` handler runs regardless of extension load order.
 
-See `examples/demo-widgets.ts` for a runnable demo:
+See `examples/demo-widgets.ts` for a runnable interactive demo (Alt+Down enters footer focus; arrows move; Space prints a focused print widget; Escape exits):
 `pi -e examples/demo-widgets.ts`.
 
 ## Development

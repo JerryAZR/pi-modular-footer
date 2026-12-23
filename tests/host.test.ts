@@ -143,7 +143,14 @@ test("invalid and duplicate registrations are handled with warnings", () => {
     kind: "flow",
     content: ["second"],
   });
-  assert.match(env.notifications[1]?.[0] ?? "", /duplicate widget/);
+  assert.match(env.notifications[1]?.[0] ?? "", /conflicts with existing widget/);
+  assert.equal(env.footer!.render(30)[0]?.trimEnd(), "first");
+  env.events.emit(MODULAR_FOOTER_REGISTER_WIDGET, {
+    id: "model",
+    kind: "flow",
+    content: ["second"],
+    override: true,
+  });
   assert.equal(env.footer!.render(30)[0]?.trimEnd(), "second");
 
   env.host.shutdown();

@@ -3,12 +3,14 @@
  *
  * Incoming channels are listened to by the host:
  *   - register-widget / unregister-widget / update-widget
- *   - unhandled-input / unhandled-mouse (reserved for footer fallback)
+ *   - unhandled-input (synchronous decline while the footer has keyboard focus)
+ *   - unhandled-mouse (reserved)
  *
  * Outgoing channels are emitted by the host:
- *   - width-changed
+ *   - width-changed (dedicated widgets only)
  *   - focus-changed
- *   - input / mouse
+ *   - input
+ *   - mouse (reserved)
  */
 
 export const MODULAR_FOOTER_REGISTER_WIDGET = "modular-footer:register-widget";

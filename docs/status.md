@@ -2,25 +2,27 @@
 
 ## Implemented
 
-- Single owner of `ctx.ui.setFooter(...)` with session lifecycle (`start` on `session_start`, cleanup on `session_shutdown`, listeners registered at extension load and kept alive across sessions).
-- Widget registry with validation, one-time diagnostics, duplicate/replacement handling: register, update, unregister.
+- Single owner of `ctx.ui.setFooter(...)` with install/bootstrapping (`installModularFooter`) and claim lifecycle across multiple providers/module copies and extension reloads; session lifecycle (`start` on `session_start`, cleanup on `session_shutdown`, listeners retained across sessions until retire).
+- Widget registry with validation, one-time diagnostics, keyed collisions, `key`/`override` replacement preserving slot position, update, unregister.
 - Layout: flow row packing with ` │ ` separators and whole-widget wrapping, dedicated full-width bands, ANSI-aware measurement, truncation, padding to width, and widget boxes in footer-local coordinates.
 - `width-changed` notifications for dedicated widgets only (footer width, batched after render, deduped per widget).
-- Public API entry (`pi-modular-footer/api`) exporting channel constants and payload types.
-- Event constants and payload types for focus/input/mouse/unhandled routing.
-- `getWidgetBoxes()` scaffold on the host for hit-testing.
-- Tests: pure layout tests and host tests using fake events/TUI.
+- Keyboard interactivity: footer focus entry via Alt+Down and conservative plain Down (empty composer, no autocomplete) only when a focusable rendered widget exists; modal key consumption; widget-first `input` routing with synchronous `unhandled-input` fallback; directional navigation (Left/Right within row, Up/Down between adjacent rows); Escape exit after decline; focus exits when the focused widget disappears/becomes non-focusable/empty.
+- `focus-changed` emission on entry, move, exit, and disappearance.
+- Minimal provider client helper (`createFooterWidget`) with automatic lifecycle, event filtering, default input rejection, focus/width/input subscriptions.
+- Public API entry (`pi-modular-footer/api`) exporting constants, types, `installModularFooter`, and `createFooterWidget`.
+- `getWidgetBoxes()` on the host.
+- Tests: layout, directional focus geometry, host focus/input routing, registry key/override, install claims, client helper.
 
-## Scaffolded, not wired
+## Planned / not wired
 
-- `focus-changed` emission and focus traversal among `focusable` widgets.
-- Footer focus entry/exit and global key capture while the footer is focused.
-- `input` routing, footer-level fallback, and synchronous `unhandled-input` correlation.
 - Mouse dispatch: hit-testing against layout boxes, coordinate retargeting, `mouse`/`unhandled-mouse` delivery (fullscreen renderer only).
+- Built-in widgets (cwd, model, thinking level, context, git branch) registered as ordinary keyed widgets; key/override mechanics are ready.
+- Fuller plain-Down heuristic (cursor at end of a typed prompt with no future history) — requires public editor history state or host-owned composer; currently only the conservative empty-composer public-state heuristic is implemented.
+- Polished provider helper set beyond the minimal `createFooterWidget`.
 
 ## Open policy decisions (not architectural)
 
-- Which keybinding(s) enter and leave footer focus, and how they are surfaced to users.
 - Whether/when a provider/owner identity field is added to payloads for stricter isolation.
 - Whether any cross-provider ordering or priority mechanism is ever introduced (none is promised today).
 - How footer height is bounded when many widgets are registered (no height budget/overflow policy is defined yet).
+- Exact first-pass built-in widget set and data sources.

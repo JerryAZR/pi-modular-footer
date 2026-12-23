@@ -10,6 +10,15 @@ export {
   MODULAR_FOOTER_UNHANDLED_MOUSE,
 } from "./events.ts";
 
+export { installModularFooter } from "./install.ts";
+
+export {
+  createFooterWidget,
+  type FooterWidgetContentSource,
+  type FooterWidgetOptions,
+  type FooterWidgetHandle,
+} from "./client.ts";
+
 export type {
   FooterWidgetKind,
   FooterWidgetContent,

@@ -1,79 +1,67 @@
 /**
- * Example widget provider extension (not loaded by default).
+ * Interactive footer demo: print widgets.
  *
- * Register with: pi -e examples/demo-widgets.ts
+ * Enter footer focus with Alt+Down while the composer is focused (or plain Down
+ * when the composer is empty and no autocomplete is open). Navigate with arrow
+ * keys; press Space on a focused widget to print its label; Escape exits footer
+ * focus.
+ *
+ * Run with: pi -e examples/demo-widgets.ts
  */
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
-import {
-  MODULAR_FOOTER_REGISTER_WIDGET,
-  MODULAR_FOOTER_UNREGISTER_WIDGET,
-  MODULAR_FOOTER_UPDATE_WIDGET,
-  MODULAR_FOOTER_WIDTH_CHANGED,
-} from "../src/events.ts";
+import { matchesKey } from "@earendil-works/pi-tui";
+import { createFooterWidget, type FooterWidgetHandle } from "../src/api.ts";
 
-const FLOW_ID = "demo.model";
-const DEDICATED_ID = "demo.agents";
+function addPrintWidget(
+  pi: ExtensionAPI,
+  options: { id: string; label: string; kind: "flow" | "dedicated" },
+): void {
+  let ctx: ExtensionContext | undefined;
+  let focused = false;
+  let widget: FooterWidgetHandle;
+
+  const render = () => {
+    if (!ctx) return [options.label];
+    const theme = ctx.ui.theme;
+    return [focused ? theme.fg("accent", `[${options.label}]`) : theme.fg("dim", options.label)];
+  };
+
+  widget = createFooterWidget(pi, {
+    id: options.id,
+    kind: options.kind,
+    label: options.label,
+    focusable: true,
+    content: (sessionCtx) => {
+      ctx = sessionCtx;
+      return render();
+    },
+    onFocus: (next) => {
+      focused = next;
+      widget.update(render());
+    },
+    onInput: (data) => {
+      if (!matchesKey(data, "space")) return false;
+      ctx?.ui.notify(`print ${options.label}`, "info");
+      return true;
+    },
+  });
+}
 
 export default function (pi: ExtensionAPI): void {
-  let ctx: ExtensionContext | undefined;
-  let width = 0;
-
-  const pushFlow = () => {
-    if (!ctx) return;
-    const theme = ctx.ui.theme;
-    pi.events.emit(MODULAR_FOOTER_UPDATE_WIDGET, {
-      id: FLOW_ID,
-      content: [
-        `${theme.fg("dim", "model:")} ${theme.fg("accent", "demo-model")}`,
-      ],
-    });
-  };
-
-  const pushDedicated = () => {
-    if (!ctx) return;
-    const theme = ctx.ui.theme;
-    const widthNote = width > 0 ? theme.fg("dim", ` (width ${width})`) : "";
-    pi.events.emit(MODULAR_FOOTER_UPDATE_WIDGET, {
-      id: DEDICATED_ID,
-      content: [
-        `${theme.fg("dim", "agents:")} ${theme.fg("success", "delegate-1 ●")}${widthNote}`,
-      ],
-    });
-  };
-
-  pi.on("session_start", async (_event, sessionCtx) => {
-    ctx = sessionCtx;
-    const theme = ctx.ui.theme;
-    pi.events.emit(MODULAR_FOOTER_REGISTER_WIDGET, {
-      id: FLOW_ID,
-      kind: "flow",
-      label: "Demo model",
-      content: [`${theme.fg("dim", "model:")} ${theme.fg("accent", "demo-model")}`],
-    });
-    pi.events.emit(MODULAR_FOOTER_REGISTER_WIDGET, {
-      id: DEDICATED_ID,
-      kind: "dedicated",
-      label: "Demo agents",
-      content: [`${theme.fg("dim", "agents:")} ${theme.fg("success", "delegate-1 ●")}`],
-    });
+  createFooterWidget(pi, {
+    id: "demo.status",
+    kind: "flow",
+    content: (ctx) => [ctx.ui.theme.fg("dim", "modular footer demo")],
+    focusable: false,
   });
 
-  pi.events.on(MODULAR_FOOTER_WIDTH_CHANGED, (data) => {
-    const event = data as { id: string; width: number };
-    if (event.id !== DEDICATED_ID) return;
-    width = event.width;
-    pushDedicated();
-  });
+  for (const label of ["A", "B", "C", "D", "E", "F"]) {
+    addPrintWidget(pi, { id: `demo.print.${label.toLowerCase()}`, label: `print widget ${label}`, kind: "flow" });
+  }
 
-  pi.on("turn_end", async () => {
-    pushFlow();
-    pushDedicated();
-  });
-
-  pi.on("session_shutdown", async () => {
-    pi.events.emit(MODULAR_FOOTER_UNREGISTER_WIDGET, { id: FLOW_ID });
-    pi.events.emit(MODULAR_FOOTER_UNREGISTER_WIDGET, { id: DEDICATED_ID });
-    ctx = undefined;
-    width = 0;
+  addPrintWidget(pi, {
+    id: "demo.print.dedicated",
+    label: "print widget dedicated",
+    kind: "dedicated",
   });
 }

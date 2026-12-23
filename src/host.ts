@@ -4,15 +4,23 @@ import type {
   ReadonlyFooterDataProvider,
   Theme,
 } from "@earendil-works/pi-coding-agent";
-import type { TUI } from "@earendil-works/pi-tui";
+import type { Component, TUI } from "@earendil-works/pi-tui";
+import { isKeyRelease, matchesKey, visibleWidth } from "@earendil-works/pi-tui";
 import {
+  MODULAR_FOOTER_FOCUS_CHANGED,
+  MODULAR_FOOTER_INPUT,
   MODULAR_FOOTER_REGISTER_WIDGET,
+  MODULAR_FOOTER_UNHANDLED_INPUT,
   MODULAR_FOOTER_UNREGISTER_WIDGET,
   MODULAR_FOOTER_UPDATE_WIDGET,
   MODULAR_FOOTER_WIDTH_CHANGED,
 } from "./events.ts";
+import { isComposerFocusEntryKey, resolveFocusedComposer, type FocusedComposer } from "./composer.ts";
+import { findDirectionalTarget, type FocusDirection } from "./focus.ts";
 import { DEFAULT_SEPARATOR, layoutFooter, type LayoutWidget } from "./layout.ts";
 import type {
+  FooterFocusChangedEvent,
+  FooterInputEvent,
   FooterRegisterWidgetEvent,
   FooterUpdateWidgetEvent,
   FooterWidgetBox,
@@ -26,6 +34,7 @@ type WidgetRecord = {
   id: string;
   kind: FooterWidgetKind;
   label?: string;
+  key?: string;
   content: string[];
   focusable: boolean;
 };
@@ -42,13 +51,18 @@ function normalizeContent(value: unknown): string[] | undefined {
   return value.map((line) => line.replace(/[\r\n]+/g, " "));
 }
 
+function isRenderable(widget: WidgetRecord): boolean {
+  return widget.content.length > 0 && widget.content.some((line) => visibleWidth(line) > 0);
+}
+
 /**
  * Cooperative owner of ctx.ui.setFooter().
  *
  * Extensions push widget registrations and content over the shared event
- * bus. The host caches content, arranges flow and dedicated widgets, and
- * redraws on updates. Interactive routing/fallback is scaffolded by the
- * event constants/types but not wired yet.
+ * bus. The host caches content, arranges flow and dedicated widgets, redraws
+ * on updates, and while footer focus is active consumes terminal input and
+ * routes it to the focused widget (with host-level directional/Escape fallback
+ * after a synchronous unhandled-input decline).
  */
 export class FooterHost {
   private readonly pi: ExtensionAPI;
@@ -63,25 +77,58 @@ export class FooterHost {
   private widthNotifyQueued = false;
   private pendingWidth: number | undefined;
   private listening = false;
+  private busUnsubscribers: Array<() => void> = [];
+  private terminalInputUnsubscribe?: () => void;
+  private footerFocused = false;
+  private focusedWidgetId?: string;
+  private inputTokenCounter = 0;
+  private inFlightInput?: { id: string; token: number; declined: boolean };
   private lastBoxes: FooterWidgetBox[] = [];
 
   constructor(pi: ExtensionAPI) {
     this.pi = pi;
   }
 
-  /** Register bus listeners once. Kept alive across session transitions. */
+  /** Register bus listeners once. Kept alive across session transitions until retire(). */
   listen(): void {
     if (this.listening) return;
     this.listening = true;
-    this.pi.events.on(MODULAR_FOOTER_REGISTER_WIDGET, (data) => this.register(data));
-    this.pi.events.on(MODULAR_FOOTER_UNREGISTER_WIDGET, (data) => this.unregister(data));
-    this.pi.events.on(MODULAR_FOOTER_UPDATE_WIDGET, (data) => this.update(data));
+    this.busUnsubscribers = [
+      this.pi.events.on(MODULAR_FOOTER_REGISTER_WIDGET, (data) => this.register(data)),
+      this.pi.events.on(MODULAR_FOOTER_UNREGISTER_WIDGET, (data) => this.unregister(data)),
+      this.pi.events.on(MODULAR_FOOTER_UPDATE_WIDGET, (data) => this.update(data)),
+      this.pi.events.on(MODULAR_FOOTER_UNHANDLED_INPUT, (data) => this.handleUnhandledInput(data)),
+    ];
+  }
+
+  /** Stop listening and clear state. Used when a stopped host is replaced on reload. */
+  retire(): void {
+    this.leaveFooterFocus();
+    this.terminalInputUnsubscribe?.();
+    this.terminalInputUnsubscribe = undefined;
+    for (const unsubscribe of this.busUnsubscribers) unsubscribe();
+    this.busUnsubscribers = [];
+    this.listening = false;
+    this.ctx = undefined;
+    this.tui = undefined;
+    this.theme = undefined;
+    this.footerData = undefined;
+    this.widgets.clear();
+    this.notifiedWidths.clear();
+    this.lastBoxes = [];
+    this.inFlightInput = undefined;
   }
 
   start(ctx: ExtensionContext): void {
     this.listen();
     this.ctx = ctx;
     if (!ctx.hasUI) return;
+
+    this.terminalInputUnsubscribe?.();
+    this.terminalInputUnsubscribe = undefined;
+    if (typeof ctx.ui.onTerminalInput === "function") {
+      this.terminalInputUnsubscribe = ctx.ui.onTerminalInput((data) => this.handleTerminalInput(data));
+    }
 
     ctx.ui.setFooter((tui, theme, footerData) => {
       this.tui = tui;
@@ -95,6 +142,7 @@ export class FooterHost {
         },
         dispose: () => {
           if (this.tui !== tui) return;
+          this.leaveFooterFocus();
           this.tui = undefined;
           this.theme = undefined;
           this.footerData = undefined;
@@ -104,6 +152,10 @@ export class FooterHost {
   }
 
   shutdown(): void {
+    this.leaveFooterFocus();
+    this.terminalInputUnsubscribe?.();
+    this.terminalInputUnsubscribe = undefined;
+    this.inFlightInput = undefined;
     const ctx = this.ctx;
     ctx?.ui.setFooter(undefined);
     this.ctx = undefined;
@@ -114,11 +166,12 @@ export class FooterHost {
     this.notifiedWidths.clear();
     this.lastBoxes = [];
     this.warned.clear();
-    // Event listeners stay registered: extension load order is not guaranteed,
-    // so providers re-register on session_start and the host must be listening.
+    // Event listeners stay registered across session transitions: extension load
+    // order is not guaranteed, so providers re-register on session_start and the
+    // host must keep listening. retire() unsubscribes when this host is replaced.
   }
 
-  /** Rendered boxes from the most recent frame (scaffold for future hit-testing). */
+  /** Rendered boxes from the most recent frame, in footer-local coordinates. */
   getWidgetBoxes(): readonly FooterWidgetBox[] {
     return this.lastBoxes;
   }
@@ -128,6 +181,17 @@ export class FooterHost {
     this.warned.add(key);
     if (this.ctx?.hasUI) this.ctx.ui.notify(`[modular-footer] ${message}`, type);
     else console.warn(`[modular-footer] ${message}`);
+  }
+
+  private createRecord(payload: Partial<FooterRegisterWidgetEvent>, content: string[]): WidgetRecord {
+    return {
+      id: payload.id!,
+      kind: payload.kind!,
+      label: typeof payload.label === "string" ? payload.label : undefined,
+      key: payload.key,
+      content,
+      focusable: payload.focusable === true,
+    };
   }
 
   private register(data: unknown): void {
@@ -141,22 +205,54 @@ export class FooterHost {
       this.warn("register:invalid", "invalid widget registration ignored");
       return;
     }
+    if (payload.key !== undefined && (typeof payload.key !== "string" || payload.key.length === 0)) {
+      this.warn(`register:key:${payload.id}`, `widget '${payload.id}' has invalid key; registration ignored`);
+      return;
+    }
     const content = payload.content === undefined ? [] : normalizeContent(payload.content);
     if (content === undefined) {
       this.warn(`register:content:${payload.id}`, `widget '${payload.id}' has invalid content; registration ignored`);
       return;
     }
-    if (this.widgets.has(payload.id)) {
-      this.warn(`register:duplicate:${payload.id}`, `duplicate widget '${payload.id}' registered; using latest`);
+
+    const key = payload.key as string | undefined;
+    const override = payload.override === true;
+    const conflicts = [...this.widgets.values()].filter(
+      (widget) => widget.id === payload.id || (key !== undefined && widget.key === key),
+    );
+    if (conflicts.length > 0 && !override) {
+      const existing = conflicts[0]!;
+      this.warn(
+        `register:conflict:${payload.id}`,
+        `widget '${payload.id}' conflicts with existing widget '${existing.id}'; pass override: true to replace`,
+      );
+      return;
     }
-    this.widgets.set(payload.id, {
-      id: payload.id,
-      kind: payload.kind,
-      label: typeof payload.label === "string" ? payload.label : undefined,
-      content,
-      focusable: payload.focusable === true,
-    });
-    this.notifiedWidths.delete(payload.id);
+
+    const record = this.createRecord(payload, content);
+    if (conflicts.length > 0) {
+      // Replace at the first conflicting slot so key overrides keep layout position.
+      const rebuilt = new Map<string, WidgetRecord>();
+      let inserted = false;
+      for (const [existingId, existing] of this.widgets) {
+        const isConflict =
+          existing.id === payload.id || (key !== undefined && existing.key === key);
+        if (isConflict) {
+          if (!inserted) {
+            rebuilt.set(record.id, record);
+            inserted = true;
+          }
+        } else {
+          rebuilt.set(existingId, existing);
+        }
+      }
+      this.widgets = rebuilt;
+      for (const conflict of conflicts) this.notifiedWidths.delete(conflict.id);
+    } else {
+      this.widgets.set(record.id, record);
+    }
+    this.notifiedWidths.delete(record.id);
+    this.ensureFocusValid();
     this.invalidate();
   }
 
@@ -177,6 +273,7 @@ export class FooterHost {
       widget.content = content;
     }
     if (typeof payload.focusable === "boolean") widget.focusable = payload.focusable;
+    this.ensureFocusValid();
     this.invalidate();
   }
 
@@ -189,8 +286,140 @@ export class FooterHost {
     }
     if (!id) return;
     if (!this.widgets.delete(id)) return;
+    if (this.focusedWidgetId === id) this.leaveFooterFocus();
     this.notifiedWidths.delete(id);
     this.invalidate();
+  }
+
+  private ensureFocusValid(): void {
+    if (!this.footerFocused) return;
+    const widget = this.focusedWidgetId ? this.widgets.get(this.focusedWidgetId) : undefined;
+    if (!widget || !widget.focusable || !isRenderable(widget)) {
+      this.leaveFooterFocus();
+    }
+  }
+
+  private emitFocusChanged(id: string, focused: boolean): void {
+    const payload: FooterFocusChangedEvent = { id, focused };
+    this.pi.events.emit(MODULAR_FOOTER_FOCUS_CHANGED, payload);
+  }
+
+  private setFocusedWidget(id: string): void {
+    if (this.focusedWidgetId === id) return;
+    const previous = this.focusedWidgetId;
+    this.focusedWidgetId = id;
+    if (previous) this.emitFocusChanged(previous, false);
+    this.emitFocusChanged(id, true);
+  }
+
+  private enterFooterFocus(id: string): void {
+    this.footerFocused = true;
+    this.setFocusedWidget(id);
+  }
+
+  private leaveFooterFocus(): void {
+    const previous = this.focusedWidgetId;
+    this.footerFocused = false;
+    this.focusedWidgetId = undefined;
+    if (previous) this.emitFocusChanged(previous, false);
+  }
+
+  private getFocusableBoxes(): FooterWidgetBox[] {
+    const focusable: FooterWidgetBox[] = [];
+    for (const box of this.lastBoxes) {
+      const widget = this.widgets.get(box.id);
+      if (!widget || !widget.focusable || !isRenderable(widget)) continue;
+      focusable.push(box);
+    }
+    return focusable;
+  }
+
+  private getFocusedComposer(): FocusedComposer | undefined {
+    const tui = this.tui as (TUI & { getFocusedComponent?: () => Component | null }) | undefined;
+    const focused = tui?.getFocusedComponent?.() ?? null;
+    if (!focused) return undefined;
+    const editorText =
+      typeof this.ctx?.ui.getEditorText === "function" ? this.ctx.ui.getEditorText() : "";
+    return resolveFocusedComposer(focused, editorText);
+  }
+
+  private handleTerminalInput(data: string): { consume?: boolean } | undefined {
+    // Raw terminal input listeners run before pi-tui filters key-release events.
+    // Ignore releases so a press is never actioned twice (Kitty keyboard protocol).
+    if (isKeyRelease(data)) {
+      return this.footerFocused ? { consume: true } : undefined;
+    }
+    const focusables = this.getFocusableBoxes();
+    if (this.footerFocused) {
+      if (focusables.length === 0) {
+        this.leaveFooterFocus();
+        return undefined;
+      }
+      if (!this.focusedWidgetId || !focusables.some((box) => box.id === this.focusedWidgetId)) {
+        this.setFocusedWidget(focusables[0]!.id);
+      }
+      this.routeInput(data);
+      return { consume: true };
+    }
+
+    if (focusables.length === 0) return undefined;
+    const composer = this.getFocusedComposer();
+    if (!composer) return undefined;
+    if (!isComposerFocusEntryKey(data, composer)) return undefined;
+    this.enterFooterFocus(focusables[0]!.id);
+    return { consume: true };
+  }
+
+  private handleUnhandledInput(data: unknown): void {
+    const payload = asRecord(data);
+    if (!payload || typeof payload.id !== "string" || typeof payload.token !== "number") return;
+    const pending = this.inFlightInput;
+    if (!pending || pending.id !== payload.id || pending.token !== payload.token) return;
+    pending.declined = true;
+  }
+
+  private routeInput(data: string): void {
+    const id = this.focusedWidgetId;
+    if (!id) return;
+    const token = ++this.inputTokenCounter;
+    const pending = { id, token, declined: false };
+    this.inFlightInput = pending;
+    try {
+      const payload: FooterInputEvent = { id, data, token };
+      this.pi.events.emit(MODULAR_FOOTER_INPUT, payload);
+    } finally {
+      if (this.inFlightInput === pending) this.inFlightInput = undefined;
+    }
+    if (!pending.declined) return;
+
+    if (matchesKey(data, "escape")) {
+      this.leaveFooterFocus();
+      return;
+    }
+    if (matchesKey(data, "left")) {
+      this.moveFocus("left");
+      return;
+    }
+    if (matchesKey(data, "right")) {
+      this.moveFocus("right");
+      return;
+    }
+    if (matchesKey(data, "up")) {
+      this.moveFocus("up");
+      return;
+    }
+    if (matchesKey(data, "down")) {
+      this.moveFocus("down");
+      return;
+    }
+  }
+
+  private moveFocus(direction: FocusDirection): void {
+    const id = this.focusedWidgetId;
+    if (!id) return;
+    const target = findDirectionalTarget(this.getFocusableBoxes(), id, direction);
+    if (!target || target === id) return;
+    this.setFocusedWidget(target);
   }
 
   private invalidate(): void {

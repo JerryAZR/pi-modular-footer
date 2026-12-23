@@ -12,6 +12,10 @@ export type FooterRegisterWidgetEvent = {
   kind: FooterWidgetKind;
   /** Optional human-readable label for diagnostics. */
   label?: string;
+  /** Optional semantic key for dedup/ownership of well-known widgets (e.g. "model", "cwd"). */
+  key?: string;
+  /** Required to replace an existing widget with the same id or key. */
+  override?: boolean;
   /** Initial rendered content. Providers can push updated content later. */
   content?: FooterWidgetContent;
   /** Whether footer keyboard focus may move onto this widget. */
