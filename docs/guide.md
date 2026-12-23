@@ -1,0 +1,345 @@
+# Provider development guide
+
+How another pi extension depends on `pi-modular-footer`, contributes footer widgets, follows the interaction conventions, and defines custom widgets.
+
+See [design.md](design.md) for architecture, [protocol.md](protocol.md) for the raw event contract, and [status.md](status.md) for what is implemented vs. planned.
+
+## 1. Install as a provider dependency
+
+Providers normally depend on this package as a library rather than asking users to install it as a separate extension.
+
+```bash
+npm install pi-modular-footer
+```
+
+In the provider's `package.json`:
+
+```json
+{
+  "name": "pi-my-provider",
+  "type": "module",
+  "pi": {
+    "extensions": ["./index.ts"]
+  },
+  "dependencies": {
+    "pi-modular-footer": "^0.1.0"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": "*",
+    "@earendil-works/pi-tui": "*"
+  }
+}
+```
+
+- Put `pi-modular-footer` in `dependencies`; users install only the provider package and its dependencies come with it.
+- Do **not** add `node_modules/pi-modular-footer/index.ts` to the provider's `pi.extensions` list. Dependency extension paths are not a supported loading mechanism. Calling `createFooterWidget` (or `installModularFooter`) installs the host in the current runtime.
+- Do not bundle a second copy of the pi runtime packages; they are peers supplied by pi.
+- The package exports TypeScript source at `pi-modular-footer/api`, matching the pi extension ecosystem convention. Import from `pi-modular-footer/api`; the root entry is the standalone extension.
+
+Installation is runtime-agnostic across module copies: the host claim uses a synchronous probe/ack handshake on the shared event bus, so multiple providers and multiple package copies produce one host. Installing `pi-modular-footer` itself as an extension also works and shares the same host.
+
+## 2. Quick start
+
+Create widgets during the extension factory. `createFooterWidget` installs the host if needed, registers on `session_start`, re-registers across sessions, and unregisters on `session_shutdown`.
+
+```ts
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { createFooterWidget } from "pi-modular-footer/api";
+
+export default function (pi: ExtensionAPI) {
+  const widget = createFooterWidget(pi, {
+    id: "my-provider:model",
+    kind: "flow",
+    label: "Model",
+    content: (ctx) => {
+      const theme = ctx.ui.theme;
+      return [`${theme.fg("dim", "model:")} ${theme.fg("accent", ctx.model?.id ?? "none")}`];
+    },
+  });
+
+  pi.on("model_select", async () => {
+    widget.refresh();
+  });
+}
+```
+
+Useful handle methods:
+
+| Method | Purpose |
+| --- | --- |
+| `update(lines)` | Push explicit content, overriding the `content` option until `refresh()`. |
+| `refresh()` | Re-evaluate the configured `content` source with the current focus state and push it. |
+| `setFocusable(boolean)` | Change whether footer focus can land on this widget (`focus-changed` exits focus if it becomes non-focusable). |
+| `isFocused()` | Whether this widget currently has footer keyboard focus. |
+| `dispose()` | Unregister and remove lifecycle listeners; the widget can never resurrect. |
+
+`content` callback semantics:
+
+- Evaluated once at `session_start`, on focus changes (when no explicit `update()` override is active), and on `refresh()`.
+- Receives `(ctx, { focused })`; callbacks `onInput`, `onFocus`, and `onWidth` receive `(value, ctx)`.
+- After `update(lines)`, focus changes still apply `focusVisual` to those explicit lines, but the `content` callback is not re-run until `refresh()` clears the override.
+
+## 3. Widget ids, keys, and labels
+
+### `id` — unique ownership handle
+
+The host routes `focus-changed`, `input`, and `width-changed` by `id`. Every widget instance must have a unique id.
+
+- Pattern: `/^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/`.
+- Recommended: generate a UUID per widget and optionally prefix it with a sanitized package slug, e.g. `my-provider-<uuid>`. The provider client-helper package should generate this UUID by default; with this base helper, generate it yourself with `crypto.randomUUID()`.
+- Keep the id stable for the widget handle's lifetime (including across session switches). Do not regenerate it on every `session_start`.
+- `crypto.randomUUID()` is available globally on modern Node; alternatively `import { randomUUID } from "node:crypto"`.
+- A package scope/name (`@scope/pkg`) is not valid as-is; sanitize to `scope.pkg` or use the UUID alone.
+- Only `id` collision (two live widgets with the exact same id) is unsafe in the cooperative model: both clients would filter the same events and could write to the same record. Generated UUIDs make this impossible in normal use.
+
+### `key` — optional semantic slot
+
+`key` names a well-known footer slot (for example `model`, `cwd`, `subagents`). Use it only when a widget genuinely claims that semantic slot.
+
+- Collisions are checked on both `id` and `key`.
+- Without `override: true`, a conflicting registration is rejected with a diagnostic.
+- With `override: true`, the new widget replaces conflicting widgets and preserves the first conflicting slot's position.
+- Two providers claiming the same key with different ids and `override: true`: last registration wins. The losing provider keeps its own id and cannot update, unregister, or receive focus/input/width events for the winner's widget. If the loser was focused, footer focus exits before replacement.
+- `label` is for diagnostics only; it does not participate in identity or layout.
+
+Widget ordering is **not** a contract: pi may load extensions in any order and providers must not rely on relative placement.
+
+## 4. Flow vs. dedicated widgets
+
+- **`flow`**: intrinsic-width content, packed left-to-right by the host with a dim ` │ ` separator. The whole widget wraps to the next flow line when it does not fit. **Never receives `width-changed`**; it cannot adapt to footer width.
+- **`dedicated`**: full-width band after the flow area, one widget per row, any number of lines. Receives `width-changed` (deduplicated, also once for late registration) and may reflow using `onWidth`.
+
+Content is an array of pre-rendered terminal lines. The host measures ANSI-aware visible width, truncates overlong lines, pads to the footer width, and records layout boxes. Newlines inside a line are normalized to spaces. Lines may contain ANSI styling. Keep content bounded and truncate/pad cells yourself where alignment matters.
+
+## 5. Focus visual and width stability
+
+`createFooterWidget` applies a default focus visual: reverse video (SGR 7/27) on all lines of the focused widget. It is zero-width and re-applies reverse after embedded ANSI resets.
+
+- Override with `focusVisual: (lines, { focused, ctx }) => lines`.
+- Disable it with an identity function (`focusVisual: (lines) => lines`) and render your own styling from `content(ctx, { focused })` or `onFocus`.
+- **Focus styling must be width-stable**: zero-width ANSI style changes or fixed-width marker swaps. Do not change visible width or line count when focus moves; layout boxes are derived from content, so reflow moves navigation targets mid-focus.
+- Whole-widget inverse is intended for simple buttons/status widgets. List/grid widgets should disable it and apply inverse/background only to the selected element (see patterns below).
+
+## 6. Keyboard interaction conventions
+
+- While the composer is focused: `Alt+Down` enters footer focus always; plain `Down` enters only when the composer is empty and no autocomplete is open.
+- Entry focuses the first focusable rendered widget. Escape exits footer focus after the focused widget declines it. `Tab` is not a host traversal key.
+- Focus is modal over the composer while active: all keys go to the focused widget first and never leak to the composer. If TUI focus moves to an overlay/dialog, footer focus exits and input is no longer consumed. Global app keys (for example Ctrl+C) are still consumed while footer focus is active, so Escape first.
+- `onInput(data, ctx)` is synchronous. Return `true` to consume the key; return `false`/`undefined` (or omit) to decline. The helper emits `unhandled-input` synchronously and the host falls back to directional navigation or Escape exit.
+- Host fallback: `Left`/`Right` within a row; `Up`/`Down` to adjacent rows (horizontal overlap, then nearest center); `Escape` exits. Declined other keys are consumed no-ops.
+- Key-release events are filtered by the host; providers only see press/repeat input.
+- Mouse is not wired yet.
+
+**Edge fallthrough** is the standard pattern for internal selection:
+
+- Horizontal list (`1×N` grid in a flow widget): consume `Left`/`Right` to move selection; at the first/last item decline that direction so the host moves focus to a neighboring widget. Decline `Up`/`Down` to host row navigation.
+- Vertical list (`N×1` grid): consume `Up`/`Down`; decline at top/bottom; decline `Left`/`Right`.
+- Grid (`R×C`): consume arrows inside; decline at the corresponding boundary. Inconsistent row wrapping (e.g. Right wrapping to the next row while Left declines) is confusing; prefer explicit boundary fallthrough.
+- Activate with `Enter`/`Space` consumed by the widget. Prefer declining `Escape` at the top level so users can always leave footer focus.
+
+## 7. Using prebuilt widget templates
+
+**Current status:** this package's public API exports the generic `createFooterWidget` helper and primitives, not prebuilt template adapters yet. The provider client-helper package will ship templates on top of this base. Until then, the patterns below (and `examples/demo-widgets.ts`) are the reference templates.
+
+When templates are available, they still follow the same rules:
+
+- Let the template generate a unique UUID-based `id` unless you need a custom one.
+- Supply a semantic `key` and `override: true` only when deliberately claiming a well-known slot.
+- Supply lifecycle/context callbacks; templates should finalize content through the same width-stable focus contract and edge-fallthrough input conventions.
+- Call template factories during the extension factory (see lifecycle note below), not lazily mid-session.
+
+Reference template categories:
+
+1. **Status/readout (non-focusable flow):** text from `ctx`/events via `refresh()`.
+2. **Button/toggle (focusable flow):** default whole-widget inverse focus; handle activation (`Space`/`Enter`) and update state.
+3. **Horizontal list (focusable flow, `1×N`):** internal selection consumed with Left/Right, edge fallthrough, item-level inverse highlight, activation callback.
+4. **Responsive grid/list (`N×1` or `R×C`, dedicated):** `onWidth` sets width then `refresh()`; selection persists across reflow; boundary fallthrough; last column/cell truncation handled provider-side.
+
+## 8. Defining custom widgets
+
+### Status widget (non-focusable flow)
+
+```ts
+createFooterWidget(pi, {
+  id: `my-provider-${crypto.randomUUID()}`,
+  kind: "flow",
+  label: "status",
+  content: (ctx) => [ctx.ui.theme.fg("dim", statusText)],
+  // focusable defaults to false
+});
+```
+
+### Toggle button (focusable flow)
+
+```ts
+import { matchesKey } from "@earendil-works/pi-tui";
+
+let enabled = false;
+const toggle = createFooterWidget(pi, {
+  id: `my-provider-toggle-${crypto.randomUUID()}`,
+  kind: "flow",
+  focusable: true,
+  content: (ctx, { focused }) => [
+    ctx.ui.theme.fg(enabled ? "success" : "muted", `${enabled ? "on" : "off"}`),
+  ],
+  onInput: (data) => {
+    if (!matchesKey(data, "space") && !matchesKey(data, "enter")) return false;
+    enabled = !enabled;
+    toggle.refresh();
+    return true;
+  },
+});
+```
+
+Default focus visual inverts the whole toggle when focused.
+
+### Horizontal list (flow, consumes Left/Right)
+
+```ts
+let selected = 0;
+const items = ["one", "two", "three"];
+let list!: FooterWidgetHandle;
+
+list = createFooterWidget(pi, {
+  id: `my-provider-list-${crypto.randomUUID()}`,
+  kind: "flow",
+  focusable: true,
+  focusVisual: (lines) => lines, // render item-level selection ourselves
+  content: (ctx, { focused }) => [
+    items
+      .map((item, index) =>
+        focused && index === selected
+          ? ctx.ui.theme.inverse(ctx.ui.theme.fg("accent", item))
+          : ctx.ui.theme.fg("muted", item),
+      )
+      .join("  "),
+  ],
+  onInput: (data) => {
+    if (matchesKey(data, "left")) {
+      if (selected === 0) return false; // edge fallthrough to host
+      selected--;
+      list.refresh();
+      return true;
+    }
+    if (matchesKey(data, "right")) {
+      if (selected === items.length - 1) return false;
+      selected++;
+      list.refresh();
+      return true;
+    }
+    if (matchesKey(data, "space") || matchesKey(data, "enter")) {
+      // activate items[selected]
+      return true;
+    }
+    return false;
+  },
+});
+```
+
+### Responsive dedicated grid (consumes all four arrows)
+
+```ts
+let width: number | undefined;
+let selected = 0;
+const cells = Array.from({ length: 12 }, (_, i) => `cell ${i + 1}`);
+let grid!: FooterWidgetHandle;
+
+const columnsFor = (footerWidth: number) =>
+  Math.max(1, Math.min(cells.length, Math.floor((footerWidth + 2) / 14)));
+
+const renderGrid = (ctx: ExtensionContext, focused: boolean): string[] => {
+  if (width === undefined) return [];
+  const cols = columnsFor(width);
+  const gap = "  ";
+  const lines: string[] = [];
+  for (let start = 0; start < cells.length; start += cols) {
+    const row: string[] = [];
+    for (let col = 0; col < cols; col++) {
+      const index = start + col;
+      const cell = cells[index];
+      if (!cell) {
+        row.push("");
+        continue;
+      }
+      const styled = ctx.ui.theme.bg("selectedBg", ctx.ui.theme.fg("text", cell.padEnd(12)));
+      row.push(focused && index === selected ? ctx.ui.theme.inverse(styled) : styled);
+    }
+    lines.push(row.join(gap));
+  }
+  return lines;
+};
+
+grid = createFooterWidget(pi, {
+  id: `my-provider-grid-${crypto.randomUUID()}`,
+  kind: "dedicated",
+  focusable: true,
+  focusVisual: (lines) => lines,
+  content: (ctx, { focused }) => renderGrid(ctx, focused),
+  onWidth: (nextWidth) => {
+    width = nextWidth;
+    grid.refresh();
+  },
+  onInput: (data) => {
+    if (width === undefined) return false;
+    const cols = columnsFor(width);
+    const col = selected % cols;
+    if (matchesKey(data, "left")) {
+      if (col === 0) return false;
+      selected--;
+      grid.refresh();
+      return true;
+    }
+    if (matchesKey(data, "right")) {
+      if (col === cols - 1 || selected === cells.length - 1) return false;
+      selected++;
+      grid.refresh();
+      return true;
+    }
+    if (matchesKey(data, "up")) {
+      if (selected < cols) return false;
+      selected -= cols;
+      grid.refresh();
+      return true;
+    }
+    if (matchesKey(data, "down")) {
+      if (selected + cols >= cells.length) return false;
+      selected += cols;
+      grid.refresh();
+      return true;
+    }
+    if (matchesKey(data, "space") || matchesKey(data, "enter")) {
+      // activate cells[selected]
+      return true;
+    }
+    return false;
+  },
+});
+```
+
+`renderGrid` is illustrative: in production compute per-cell visible widths with `visibleWidth`/`truncateToWidth`, handle narrow widths with a one-column fallback, and keep selection stable across reflows (for example by item id).
+
+### Dynamic focusability
+
+Use `setFocusable(false)` for transient empty lists so focus skips them; use `refresh()`/`update()` to change content. A focused widget that becomes non-focusable or whose content has no visible width exits footer focus immediately.
+
+### Lifecycle and dynamic creation
+
+- Call `createFooterWidget` during the extension factory, before the `session_start` event is emitted (not from inside a `session_start` handler or later). The helper wires its own `session_start`/`session_shutdown` listeners when created; creating a widget lazily during an already-running session will not register it until a later session unless you use the manual protocol or a provider helper built for dynamic registration.
+- Create all long-lived widgets up front and hide/show them with content/focusability rather than creating/disposing them per event.
+- Call `dispose()` when permanently removing a widget (with this base helper, session listeners are removed, so it will not resurrect).
+
+## 9. Manual protocol (advanced)
+
+If you need custom registration timing or non-helper behavior, call `installModularFooter(pi)` during the factory and emit the channels in [protocol.md](protocol.md):
+
+- `register-widget` on `session_start`, `update-widget` when state changes, `unregister-widget` on `session_shutdown`.
+- Subscribe to `focus-changed`, `input`, `width-changed` and filter by your unique id.
+- On declined `input`, emit `unhandled-input` synchronously with the matching `id` and `token`. Late or mismatched declines are ignored and treated as handled.
+
+Prefer `createFooterWidget` unless you need something the helper deliberately does not expose.
+
+## 10. Testing and diagnostics
+
+- Run the reference demo: `pi -e examples/demo-widgets.ts` (Alt+Down enters focus; arrows navigate; Space/Enter prints; Escape exits).
+- Host diagnostics are delivered through `ctx.ui.notify` (or `console.warn` without UI) with a `[modular-footer]` prefix; collision and invalid-registration warnings are deduplicated per widget/attempt.
+- Run this package's checks with `npm run typecheck` and `npm test`.

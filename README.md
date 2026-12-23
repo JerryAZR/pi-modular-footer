@@ -25,6 +25,7 @@ Widget ordering is not a contract: pi may load extensions in any order, the host
 
 ## Docs
 
+- [docs/guide.md](docs/guide.md) — provider development guide: dependency setup, id/key conventions, helper lifecycle, keyboard/focus patterns, widget templates, and custom widgets
 - [docs/design.md](docs/design.md) — architecture and design decisions (ownership, content model, layout, interaction, boundaries)
 - [docs/protocol.md](docs/protocol.md) — event channels, payload contract, and provider rules
 - [docs/status.md](docs/status.md) — what is implemented now vs. scaffolded, and open policy decisions
