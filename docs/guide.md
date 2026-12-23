@@ -138,7 +138,7 @@ Content is an array of pre-rendered terminal lines. The host measures ANSI-aware
 
 ## 7. Using prebuilt widget templates
 
-**Current status:** this package's public API exports the generic `createFooterWidget` helper and primitives, not prebuilt template adapters yet. The provider client-helper package will ship templates on top of this base. Until then, the patterns below (and `examples/demo-widgets.ts`) are the reference templates.
+**Current status:** this package's public API exports the generic `createFooterWidget` helper and primitives, not prebuilt template adapters yet. The provider client-helper package will ship templates on top of this base. Until then, the patterns below (and the standalone files in `examples/`) are the reference templates.
 
 When templates are available, they still follow the same rules:
 
@@ -338,6 +338,10 @@ Prefer `createFooterWidget` unless you need something the helper deliberately do
 
 ## 10. Testing and diagnostics
 
-- Run the reference demo: `pi -e examples/demo-widgets.ts` (Alt+Down enters focus; arrows navigate; Space/Enter prints; Escape exits).
+- Run the standalone demos (Alt+Down enters focus; arrows navigate; Space/Enter prints; Escape exits):
+  - `pi -e examples/status-widget.ts`
+  - `pi -e examples/print-buttons.ts`
+  - `pi -e examples/flow-list.ts`
+  - `pi -e examples/responsive-grid.ts`
 - Host diagnostics are delivered through `ctx.ui.notify` (or `console.warn` without UI) with a `[modular-footer]` prefix; collision and invalid-registration warnings are deduplicated per widget/attempt.
 - Run this package's checks with `npm run typecheck` and `npm test`.

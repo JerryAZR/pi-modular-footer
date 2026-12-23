@@ -54,8 +54,12 @@ export default function (pi: ExtensionAPI) {
 
 `createFooterWidget` calls `installModularFooter(pi)` and handles registration on `session_start` and unregistration on `session_shutdown`. `refresh()` re-evaluates the configured `content` callback; `update(lines)` installs an explicit content override until the next `refresh()`. With manual event emissions, providers should register during `session_start` (not during extension factory execution); the host listens from extension load, before any `session_start` handler runs regardless of extension load order.
 
-See `examples/demo-widgets.ts` for a runnable interactive demo (Alt+Down enters footer focus; arrows move; Space prints a focused print widget; Escape exits):
-`pi -e examples/demo-widgets.ts`.
+See `examples/` for small standalone demos, one per usage:
+
+- `pi -e examples/status-widget.ts` — minimal non-focusable flow status widget
+- `pi -e examples/print-buttons.ts` — focusable flow buttons with default inverse focus visual
+- `pi -e examples/flow-list.ts` — horizontal flow list with internal Left/Right selection and edge fallthrough
+- `pi -e examples/responsive-grid.ts` — dedicated grid reflowing on `width-changed`
 
 ## Development
 
