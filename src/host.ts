@@ -293,7 +293,6 @@ export class FooterHost {
       if (ctx) this.ctx = ctx;
       this.syncDefaultWidgets(true);
     };
-    on("session_info_changed", refreshState);
     on("model_select", refreshState);
     on("thinking_level_select", refreshState);
     for (const event of ["tool_result", "turn_end", "agent_end", "user_bash"]) {

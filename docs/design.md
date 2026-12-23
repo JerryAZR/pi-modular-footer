@@ -66,7 +66,7 @@ The split keeps layout, focus geometry, and input routing testable without TUI o
 
 ## Widget keys, overrides, and built-ins
 
-- Registration accepts an optional semantic `key` in addition to the widget `id` (e.g. `"model"`, `"cwd"`, `"git"`, `"title"`, `"context"`).
+- Registration accepts an optional semantic `key` in addition to the widget `id` (e.g. `"model"`, `"cwd"`, `"git"`, `"context"`).
 - A registration conflicts if an existing widget has the same `id` or the same `key`.
   - Without `override: true`, the new registration is rejected with a one-time diagnostic naming the existing widget.
   - With `override: true`, conflicting widgets are replaced. When the conflicting id differs, the replacement takes the first conflicting slot so layout position is preserved.
@@ -74,7 +74,6 @@ The split keeps layout, focus geometry, and input routing testable without TUI o
 - Implemented default keys (`src/defaults.ts`):
   - `cwd`: home-shortened cwd, `muted`.
   - `git`: branch plus dirty (`*`), conflict (`!`), and ahead/behind (`↑n`/`↓n`) markers from `footerData.getGitBranch()` and asynchronous `git status --porcelain=v2 --branch`; clean `success`, dirty/detached `warning`, conflict `error`, unknown `muted`. Refreshed on branch changes and tool/turn/agent/bash events.
-  - `title`: session name, `accent`; hidden until named.
   - `model`: model id plus thinking level (`<id> • <level>`, or `thinking off`; model id alone for non-reasoning models), colored with Pi's `thinkingOff`…`thinkingMax` palette; provider prefix is omitted.
 - Remaining planned built-ins (context meter, extension statuses, etc.) will use the same keyed mechanism.
 

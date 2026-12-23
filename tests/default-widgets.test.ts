@@ -169,21 +169,21 @@ function setupDefaultHost() {
   };
 }
 
-test("default widgets render cwd, git state, title, and model with thinking level colors", () => {
+test("default widgets render cwd, git state, and model with thinking level colors", () => {
   const env = setupDefaultHost();
 
   const raw = env.render()[0]!;
   assert.equal(
     stripAnsi(raw).trimEnd(),
-    `${env.expectedCwd} │ main │ Work title │ model-a • high`,
+    `${env.expectedCwd} │ main │ model-a • high`,
   );
   assert.ok(raw.includes(colored("muted", env.expectedCwd)));
   assert.ok(raw.includes(colored("muted", "main")));
-  assert.ok(raw.includes(colored("accent", "Work title")));
   assert.ok(raw.includes(colored("thinkingHigh", "model-a")));
   assert.ok(raw.includes(colored("dim", " • ")));
   assert.ok(raw.includes(colored("thinkingHigh", "high")));
   assert.ok(!raw.includes("thinking:"));
+  assert.ok(!stripAnsi(raw).includes("Work title"));
 
   env.resolveGitStatus({ dirty: true, conflicted: false, ahead: 2, behind: 1 });
   const dirtyRaw = env.render()[0]!;
@@ -211,7 +211,7 @@ test("default widgets render cwd, git state, title, and model with thinking leve
 
   env.setSessionName("Renamed");
   void env.fakePi.emit("session_info_changed", { type: "session_info_changed", name: "Renamed" }, env.ctx);
-  assert.ok(stripAnsi(env.render()[0]!).includes("Renamed"));
+  assert.ok(!stripAnsi(env.render()[0]!).includes("Renamed"));
 
   env.ctx.model = { id: "model-b", provider: "ignored-provider", reasoning: false };
   void env.fakePi.emit("model_select", { type: "model_select" }, env.ctx);
@@ -280,7 +280,7 @@ test("installModularFooter enables default widgets", () => {
   }
   const line = stripAnsi(footer!.render(140)[0]!).trimEnd();
   assert.ok(line.includes(formatCwdForFooter(cwd, home)));
-  assert.ok(line.includes("Installed title"));
+  assert.ok(!line.includes("Installed title"));
   assert.ok(line.includes("installed-model • low"));
   assert.ok(!line.includes("ignored"));
 

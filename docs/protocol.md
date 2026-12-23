@@ -164,7 +164,7 @@ widget.setFocusable(true);        // update focusability
 ## Provider checklist
 
 - Call `installModularFooter(pi)` or use `createFooterWidget` in the factory; register during `session_start` (manual path), unregister on `session_shutdown`.
-- `createFooterWidget` generates UUID ids; manual-protocol providers use extension-scoped ids. Declare `key`/`override: true` to replace a known keyed widget, including host defaults (`cwd`, `git`, `title`, `model`).
+- `createFooterWidget` generates UUID ids; manual-protocol providers use extension-scoped ids. Declare `key`/`override: true` to replace a known keyed widget, including host defaults (`cwd`, `git`, `model`).
 - Own your content styling (including focus/selection appearance) and your interaction state.
 - Do not rely on widget ordering or extension load order.
 - Flow widgets: push intrinsic content; let the host wrap/reposition. They never receive `width-changed`. Dedicated widgets: may format to the footer width from `width-changed`.

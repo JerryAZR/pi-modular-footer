@@ -2,7 +2,7 @@ import { execFile } from "node:child_process";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import type { ExtensionContext, Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
 
-export type DefaultWidgetKey = "cwd" | "git" | "title" | "model";
+export type DefaultWidgetKey = "cwd" | "git" | "model";
 
 export type DefaultWidgetDefinition = {
   key: DefaultWidgetKey;
@@ -14,7 +14,6 @@ export type DefaultWidgetDefinition = {
 export const DEFAULT_WIDGETS: readonly DefaultWidgetDefinition[] = [
   { key: "cwd", id: "modular-footer.cwd", label: "cwd", kind: "flow" },
   { key: "git", id: "modular-footer.git", label: "git state", kind: "flow" },
-  { key: "title", id: "modular-footer.title", label: "title", kind: "flow" },
   { key: "model", id: "modular-footer.model", label: "model and thinking", kind: "flow" },
 ];
 
@@ -124,11 +123,6 @@ export function formatCwdWidget(theme: Theme, cwd: string | undefined): string[]
   return [theme.fg("muted", formatCwdForFooter(cwd, home))];
 }
 
-export function formatTitleWidget(theme: Theme, name: string | undefined): string[] {
-  if (!name) return [];
-  return [theme.fg("accent", name)];
-}
-
 export function formatModelWidget(
   theme: Theme,
   modelId: string | undefined,
@@ -184,8 +178,6 @@ export function renderDefaultWidget(
       return formatCwdWidget(theme, ctx.cwd);
     case "git":
       return formatGitWidget(theme, branch, gitStatus);
-    case "title":
-      return formatTitleWidget(theme, ctx.sessionManager?.getSessionName?.());
     case "model":
       return formatModelWidget(
         theme,
