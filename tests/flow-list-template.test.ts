@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { FakeEvents, KEYS, makeComposer, wrapEvents } from "./helpers/host-harness.ts";
 import { createFlowListWidget } from "../src/templates/flow-list.ts";
 
+const stripAnsi = (text: string) => text.replace(/\x1b\[[0-9;]*m/g, "");
+const renderedText = (line: string | undefined) => stripAnsi(line?.trimEnd() ?? "");
+
 function makeFakePi(bus: FakeEvents) {
   const handlers = new Map<string, Array<(...args: any[]) => any>>();
   const pi: any = {
@@ -92,13 +95,15 @@ test("flow list template shows filled marker only on focused selected item", asy
   });
 
   await fakePi.emit("session_start", {}, env.ctx);
-  assert.equal(env.render()[0]?.trimEnd(), "Run: ▷ typecheck  ▷ build  ▷ test  ▷ package");
+  assert.equal(renderedText(env.render()[0]), "Run: ▷ typecheck  ▷ build  ▷ test  ▷ package");
 
   env.send(KEYS.altDown);
-  assert.equal(env.render()[0]?.trimEnd(), "Run: {▶ typecheck}  ▷ build  ▷ test  ▷ package");
+  assert.equal(renderedText(env.render()[0]), "Run: ▶ typecheck  ▷ build  ▷ test  ▷ package");
+  assert.ok(env.render()[0]?.includes("\x1b[1m▶ typecheck\x1b[22m"));
 
   env.send(KEYS.right);
-  assert.equal(env.render()[0]?.trimEnd(), "Run: ▷ typecheck  {▶ build}  ▷ test  ▷ package");
+  assert.equal(renderedText(env.render()[0]), "Run: ▷ typecheck  ▶ build  ▷ test  ▷ package");
+  assert.ok(env.render()[0]?.includes("\x1b[1m▶ build\x1b[22m"));
   assert.deepEqual(selected, [["build", 1]]);
 
   env.send(KEYS.space);
@@ -110,15 +115,16 @@ test("flow list template shows filled marker only on focused selected item", asy
 
   // Focus leaves: all items are visually unselected; hidden cursor persists.
   env.send(KEYS.escape);
-  assert.equal(env.render()[0]?.trimEnd(), "Run: ▷ typecheck  ▷ build  ▷ test  ▷ package");
+  assert.equal(renderedText(env.render()[0]), "Run: ▷ typecheck  ▷ build  ▷ test  ▷ package");
+  assert.ok(!env.render()[0]?.includes("\x1b[1m"));
   env.send(KEYS.altDown);
-  assert.equal(env.render()[0]?.trimEnd(), "Run: ▷ typecheck  {▶ build}  ▷ test  ▷ package");
+  assert.equal(renderedText(env.render()[0]), "Run: ▷ typecheck  ▶ build  ▷ test  ▷ package");
 
   // Left at the first item declines to the host and keeps selection.
   env.send(KEYS.left);
   env.send(KEYS.left);
   assert.equal(list.getSelectedIndex(), 0);
-  assert.equal(env.render()[0]?.trimEnd(), "Run: {▶ typecheck}  ▷ build  ▷ test  ▷ package");
+  assert.equal(renderedText(env.render()[0]), "Run: ▶ typecheck  ▷ build  ▷ test  ▷ package");
 
   assert.equal(list.selectIndex(2), true);
   assert.equal(list.getSelected(), "test");
@@ -153,26 +159,26 @@ test("flow list setItems preserves keyed selection and handles empty state", asy
   list.setItems(["C", "A", "B"]);
   assert.equal(list.getSelected(), "B");
   assert.equal(list.getSelectedIndex(), 2);
-  assert.equal(env.render()[0]?.trimEnd(), "Tasks: ▷ C  ▷ A  {▶ B}");
+  assert.equal(renderedText(env.render()[0]), "Tasks: ▷ C  ▷ A  ▶ B");
 
   // Selected key removed: selection clamps to the nearest remaining index.
   list.setItems(["A", "C"]);
   assert.equal(list.getSelected(), "C");
   assert.equal(list.getSelectedIndex(), 1);
-  assert.equal(env.render()[0]?.trimEnd(), "Tasks: ▷ A  {▶ C}");
+  assert.equal(renderedText(env.render()[0]), "Tasks: ▷ A  ▶ C");
   assert.deepEqual(selected, ["B", "C"]);
 
   // Empty list: renders empty text, becomes non-focusable, and exits focus.
   list.setItems([]);
   assert.equal(list.getSelectedIndex(), -1);
-  assert.equal(env.render()[0]?.trimEnd(), "Tasks: (none)");
+  assert.equal(renderedText(env.render()[0]), "Tasks: (none)");
   assert.equal(env.send(KEYS.altDown), undefined);
 
   // Repopulating makes it focusable again with the first item selected.
   list.setItems(["A"]);
   env.render();
   assert.deepEqual(env.send(KEYS.altDown), { consume: true });
-  assert.equal(env.render()[0]?.trimEnd(), "Tasks: {▶ A}");
+  assert.equal(renderedText(env.render()[0]), "Tasks: ▶ A");
   await fakePi.emit("session_shutdown", {});
 });
 
@@ -189,17 +195,19 @@ test("flow list markers normalize widths and emphasis option applies only when f
   });
 
   await fakePi.emit("session_start", {}, env.ctx);
-  assert.equal(env.render()[0]?.trimEnd(), "-  A  -  B");
+  assert.equal(renderedText(env.render()[0]), "-  A  -  B");
 
   env.send(KEYS.right); // no focus yet: input should not be routed
-  assert.equal(env.render()[0]?.trimEnd(), "-  A  -  B");
+  assert.equal(renderedText(env.render()[0]), "-  A  -  B");
 
   env.send(KEYS.altDown);
   // Marker widths normalize to 2 columns; emphasis applies only to selected item.
-  assert.equal(env.render()[0]?.trimEnd(), "{>> A}  -  B");
+  assert.equal(renderedText(env.render()[0]), ">> A  -  B");
+  assert.ok(env.render()[0]?.includes("\x1b[1m>> A\x1b[22m"));
   env.send(KEYS.right);
-  assert.equal(env.render()[0]?.trimEnd(), "-  A  {>> B}");
+  assert.equal(renderedText(env.render()[0]), "-  A  >> B");
+  assert.ok(env.render()[0]?.includes("\x1b[1m>> B\x1b[22m"));
   env.send(KEYS.escape);
-  assert.equal(env.render()[0]?.trimEnd(), "-  A  -  B");
+  assert.equal(renderedText(env.render()[0]), "-  A  -  B");
   await fakePi.emit("session_shutdown", {});
 });

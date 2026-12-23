@@ -9,6 +9,7 @@ import {
   MODULAR_FOOTER_UPDATE_WIDGET,
   MODULAR_FOOTER_WIDTH_CHANGED,
 } from "./events.ts";
+import { emphasizeLines, type Emphasis } from "./emphasis.ts";
 import { installModularFooter } from "./install.ts";
 import type { FooterWidgetContent, FooterWidgetKind } from "./types.ts";
 
@@ -38,8 +39,13 @@ export type FooterWidgetOptions = {
    */
   content?: FooterWidgetContentSource;
   /**
-   * Focus visual applied to resolved content before pushing. Defaults to bold
-   * on focus, which is zero-width and keeps original colors. Pass an identity
+   * Focus emphasis used when `focusVisual` is not provided: "bold" (default),
+   * "inverse", or "none". Applied width-stably to all lines on focus.
+   */
+  focusEmphasis?: Emphasis;
+  /**
+   * Custom focus visual applied to resolved content before pushing. When set,
+   * it overrides `focusEmphasis`. Defaults to bold on focus. Pass an identity
    * function to render focus styling inside `content` yourself.
    */
   focusVisual?: FooterWidgetFocusVisual;
@@ -65,32 +71,12 @@ export type FooterWidgetHandle = {
   dispose(): void;
 };
 
-const BOLD_ON = "\x1b[1m";
-const BOLD_OFF = "\x1b[22m";
-const SGR_RE = /\x1b\[([0-9;]*)m/g;
-
-function resetsBold(params: string): boolean {
-  if (params === "") return true;
-  return params.split(";").some((part) => {
-    const code = Number(part);
-    return code === 0 || code === 22;
-  });
-}
-
-function boldLines(lines: FooterWidgetContent): string[] {
-  return lines.map(
-    (line) =>
-      `${BOLD_ON}${line.replace(SGR_RE, (match: string, params: string) =>
-        resetsBold(params) ? `${match}${BOLD_ON}` : match,
-      )}${BOLD_OFF}`,
-  );
-}
-
 function defaultFocusVisual(
+  focusEmphasis: Emphasis,
   lines: FooterWidgetContent,
   state: { focused: boolean },
 ): FooterWidgetContent {
-  return state.focused ? boldLines(lines) : lines;
+  return state.focused ? emphasizeLines(lines, focusEmphasis) : lines;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -108,8 +94,9 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
  * can handle navigation; whitelist keys by returning true from onInput.
  *
  * Focus appearance defaults to bold on the focused widget's lines
- * (width-stable; keeps the provider's original colors). Providers can override
- * it with `focusVisual` or via the `focused` state passed to a `content` callback.
+ * (width-stable; keeps the provider's original colors). Providers can choose
+ * `focusEmphasis: "bold" | "inverse" | "none"`, override with `focusVisual`,
+ * or style via the `focused` state passed to a `content` callback.
  *
  * Content source semantics:
  *   - `content` callback is re-evaluated on focus changes and `refresh()`.
@@ -144,8 +131,8 @@ export function createFooterWidget(pi: ExtensionAPI, options: FooterWidgetOption
 
   const renderContent = (ctx: ExtensionContext): FooterWidgetContent => {
     const base = resolveBaseContent(ctx);
-    const visual = options.focusVisual ?? defaultFocusVisual;
-    return visual(base, { focused, ctx });
+    if (options.focusVisual) return options.focusVisual(base, { focused, ctx });
+    return defaultFocusVisual(options.focusEmphasis ?? "bold", base, { focused });
   };
 
   const pushUpdate = () => {

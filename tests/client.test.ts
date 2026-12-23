@@ -195,6 +195,43 @@ test("dispose unregisters cleanly, notifies focus loss, and does not resurrect",
   await fakePi.emit("session_shutdown", {});
 });
 
+test("focusEmphasis supports inverse or none instead of default bold", async () => {
+  const inverseBus = new FakeEvents();
+  const inversePi = makeFakePi(inverseBus);
+  const inverseEnv = makeCtx();
+  createFooterWidget(inversePi.pi, {
+    kind: "flow",
+    focusable: true,
+    content: ["\x1b[31mred\x1b[0m tail"],
+    focusEmphasis: "inverse",
+  });
+  await inversePi.emit("session_start", {}, inverseEnv.ctx);
+  inverseEnv.render(60);
+  inverseEnv.send(KEYS.altDown);
+  const inverseLine = inverseEnv.render(60)[0]!;
+  assert.match(inverseLine, /\x1b\[0m\x1b\[7m/);
+  assert.ok(!inverseLine.includes("\x1b[1m"));
+  await inversePi.emit("session_shutdown", {});
+
+  const noneBus = new FakeEvents();
+  const nonePi = makeFakePi(noneBus);
+  const noneEnv = makeCtx();
+  createFooterWidget(nonePi.pi, {
+    kind: "flow",
+    focusable: true,
+    content: ["plain"],
+    focusEmphasis: "none",
+  });
+  await nonePi.emit("session_start", {}, noneEnv.ctx);
+  noneEnv.render(40);
+  noneEnv.send(KEYS.altDown);
+  const noneLine = noneEnv.render(40)[0]!;
+  assert.equal(noneLine.trimEnd(), "plain");
+  assert.ok(!noneLine.includes("\x1b[1m"));
+  assert.ok(!noneLine.includes("\x1b[7m"));
+  await nonePi.emit("session_shutdown", {});
+});
+
 test("update overrides content source until refresh; focus changes re-evaluate content", async () => {
   const events = new FakeEvents();
   const fakePi = makeFakePi(events);

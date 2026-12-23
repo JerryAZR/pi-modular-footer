@@ -1,13 +1,14 @@
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
 import { matchesKey, visibleWidth } from "@earendil-works/pi-tui";
 import { createFooterWidget, type FooterWidgetHandle } from "../client.ts";
+import { emphasizeLine, type Emphasis } from "../emphasis.ts";
 
 export type FlowListMarkers = {
   unselected?: string;
   selected?: string;
 };
 
-export type FlowListSelectionEmphasis = "none" | "bold" | "inverse";
+export type FlowListSelectionEmphasis = Emphasis;
 
 export type FlowListWidgetOptions<T> = {
   /** Diagnostics name (defaults from title or "flow list"). */
@@ -58,15 +59,6 @@ function normalizeTitle(title: string | undefined): string {
   return trimmed.endsWith(":") ? trimmed : `${trimmed}:`;
 }
 
-function emphasize(
-  theme: Theme,
-  segment: string,
-  emphasis: FlowListSelectionEmphasis,
-): string {
-  if (emphasis === "bold") return theme.bold(segment);
-  if (emphasis === "inverse") return theme.inverse(segment);
-  return segment;
-}
 
 /**
  * Prebuilt horizontal flow-list template.
@@ -119,7 +111,7 @@ export function createFlowListWidget<T>(
       const marker = isSelected ? selectedMark : unselectedMark;
       const label = singleLine(String(options.renderItem(item, index) ?? ""));
       const segment = `${marker} ${label}`;
-      return isSelected ? emphasize(theme, segment, emphasis) : segment;
+      return isSelected ? emphasizeLine(segment, emphasis) : segment;
     });
     return [prefix + segments.join("  ")];
   };

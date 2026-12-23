@@ -12,6 +12,8 @@ export {
 
 export { installModularFooter } from "./install.ts";
 
+export { emphasizeLine, emphasizeLines, type Emphasis } from "./emphasis.ts";
+
 export {
   createFlowListWidget,
   type FlowListMarkers,

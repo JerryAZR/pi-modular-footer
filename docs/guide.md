@@ -113,8 +113,10 @@ Content is an array of pre-rendered terminal lines. The host measures ANSI-aware
 
 `createFooterWidget` applies a default focus visual: bold (SGR 1/22) on all lines of the focused widget. It is zero-width, preserves original colors, and re-applies bold after embedded ANSI resets.
 
-- Override with `focusVisual: (lines, { focused, ctx }) => lines` (`focused` can be true or false; it runs on every push).
-- Disable it with an identity function (`focusVisual: (lines) => lines`) and render your own styling from `content(ctx, { focused })`.
+- Choose the built-in emphasis with `focusEmphasis: "bold" | "inverse" | "none"` (default `"bold"`; `"inverse"` uses SGR 7/27 reverse video; `"none"` disables the automatic visual).
+- Override with `focusVisual: (lines, { focused, ctx }) => lines` (`focused` can be true or false; it runs on every push and takes precedence over `focusEmphasis`).
+- Disable automatic styling with an identity function (`focusVisual: (lines) => lines`) and render your own styling from `content(ctx, { focused })`.
+- For custom content, `emphasizeLine(text, emphasis)` and `emphasizeLines(lines, emphasis)` are exported from `pi-modular-footer/api`; both are width-stable and re-apply the attribute after embedded SGR resets.
 - **`focusVisual` vs `onFocus`:** `focusVisual` is a pure render transform applied automatically to content before it is pushed; it changes appearance only. `onFocus` is an optional side-effect notification called after that automatic update; use it for state/effects (for example closing a preview, pausing work, or notifying an external view). Most widgets do not need `onFocus`; styling should use `focusVisual`/`content(ctx, { focused })`. Calling `refresh()`/`update()` from `onFocus` triggers another push.
 - **Focus styling must be width-stable**: zero-width ANSI style changes or fixed-width marker swaps. Do not change visible width or line count when focus moves; layout boxes are derived from content, so reflow moves navigation targets mid-focus.
 - Whole-widget bold is intended for simple buttons/status widgets. List/grid widgets should disable it and apply marker/emphasis styling only to the selected element (see patterns below).

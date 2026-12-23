@@ -136,9 +136,10 @@ const widget = createFooterWidget(pi, {
   content: (ctx, state) => [
     `${ctx.ui.theme.fg("dim", "model:")} ${ctx.ui.theme.fg("accent", ctx.model?.id ?? "none")}`,
   ],
-  // Optional: focusVisual defaults to bold (zero-width, keeps original colors).
-  // Return lines unchanged to render focus styling inside content(ctx, { focused }).
-  // focusVisual: (lines) => lines,
+  // Optional: focusEmphasis defaults to "bold" (zero-width, keeps original colors);
+  // also supports "inverse" or "none". focusVisual, if given, overrides it.
+  // focusEmphasis: "bold",
+  // focusVisual: (lines) => lines, // identity disables default styling
   onInput: (data, ctx) => {
     if (!matchesKey(data, "space")) return false; // reject -> host handles navigation
     // ...whitelisted key action...
@@ -154,11 +155,11 @@ widget.setFocusable(true);        // update focusability
 
 - Calls `installModularFooter(pi)` and generates a unique UUID `id` internally (exposed as `widget.id`); providers do not pass an id.
 - Handles `session_start` registration (resolving function content once with `ctx` and `{ focused }`), `session_shutdown` unregistration, and event filtering by `id`. `dispose()` unregisters and removes the helper's lifecycle listeners.
-- Focus changes re-evaluate the configured content source and push an update automatically when no explicit `update()` override is active. The default `focusVisual` applies SGR bold to the focused widget's lines (width-stable, preserves colors; re-applied after embedded ANSI resets). `focusVisual` is a pure render transform `(lines, { focused, ctx }) => lines` applied on every push; providers override it or render their own focus styling based on `state.focused` (use `focusVisual: (lines) => lines` to disable the default). Focus styling must not change visible width or line count.
+- Focus changes re-evaluate the configured content source and push an update automatically when no explicit `update()` override is active. By default focus applies SGR bold to the focused widget's lines (width-stable, preserves colors; re-applied after embedded ANSI resets). Choose `focusEmphasis: "bold" | "inverse" | "none"` for the built-in choices (`inverse` uses SGR 7/27), or provide `focusVisual`, a pure render transform `(lines, { focused, ctx }) => lines` applied on every push, which takes precedence. Providers can also render their own focus styling based on `state.focused` (using `focusVisual: (lines) => lines` to disable automatic styling). `emphasizeLine` / `emphasizeLines` from `pi-modular-footer/api` provide ANSI-reset-aware bold/inverse formatting for custom rendering. Focus styling must not change visible width or line count.
 - `onFocus(focused, ctx)` is an optional side-effect notification called after the automatic focus update; it is not needed for styling. `update(lines)` installs an explicit base content override; focus changes still apply `focusVisual` to those lines. `refresh()` clears the override and re-evaluates the configured `content` source with the current focus state. Calling `update()` before `session_start` holds the content for registration.
 - `onInput` defaults to rejecting all keys; return `true` to handle, `false`/`undefined` to emit `unhandled-input` synchronously. `onInput`, `onFocus`, and `onWidth` receive `ctx` as their second argument.
 - `setFocusable(boolean)` changes whether focus may land on the widget; `isFocused()` reports current footer focus.
-- `FooterWidgetFocusState` and `FooterWidgetFocusVisual` are exported from `pi-modular-footer/api` alongside the helper options/handle types.
+- `FooterWidgetFocusState`, `FooterWidgetFocusVisual`, and `Emphasis` are exported from `pi-modular-footer/api` alongside the helper options/handle types and `emphasizeLine`/`emphasizeLines` helpers.
 
 ## Provider checklist
 
