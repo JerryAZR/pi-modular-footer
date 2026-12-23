@@ -17,6 +17,14 @@ import {
 } from "./events.ts";
 import { isComposerFocusEntryKey, resolveFocusedComposer, type FocusedComposer } from "./composer.ts";
 import { findDirectionalTarget, type FocusDirection } from "./focus.ts";
+import {
+  DEFAULT_WIDGETS,
+  readGitStatus,
+  renderDefaultWidget,
+  type DefaultWidgetKey,
+  type GitStatus,
+  type GitStatusReader,
+} from "./defaults.ts";
 import { DEFAULT_SEPARATOR, layoutFooter, type LayoutWidget } from "./layout.ts";
 import { asRecord, singleLine } from "./util.ts";
 import type {
@@ -38,7 +46,23 @@ type WidgetRecord = {
   key?: string;
   content: string[];
   focusable: boolean;
+  builtin?: DefaultWidgetKey;
 };
+
+export type FooterHostOptions = {
+  /** Register built-in default widgets. Used by installModularFooter; host unit tests can opt out. */
+  defaults?: boolean;
+  /** Injectable git status reader for tests. */
+  readGitStatus?: GitStatusReader;
+};
+
+function sameLines(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index++) {
+    if (a[index] !== b[index]) return false;
+  }
+  return true;
+}
 
 function normalizeContent(value: unknown): string[] | undefined {
   if (!Array.isArray(value)) return undefined;
@@ -65,6 +89,14 @@ function describeWidget(id: string, label?: string): string {
  */
 export class FooterHost {
   private readonly pi: ExtensionAPI;
+  private readonly defaultsEnabled: boolean;
+  private readonly gitStatusReader: GitStatusReader;
+  private lifecycleUnsubscribers: Array<() => void> = [];
+  private branchUnsubscribe?: () => void;
+  private gitStatus?: GitStatus;
+  private gitStatusRunning = false;
+  private gitStatusPending = false;
+  private sessionGeneration = 0;
   private ctx?: ExtensionContext;
   private tui?: TUI;
   private theme?: Theme;
@@ -87,8 +119,10 @@ export class FooterHost {
   private inFlightInput?: { id: string; token: number; declined: boolean };
   private lastBoxes: FooterWidgetBox[] = [];
 
-  constructor(pi: ExtensionAPI) {
+  constructor(pi: ExtensionAPI, options: FooterHostOptions = {}) {
     this.pi = pi;
+    this.defaultsEnabled = options.defaults === true;
+    this.gitStatusReader = options.readGitStatus ?? readGitStatus;
   }
 
   /** Register bus listeners once. Kept alive across session transitions until retire(). */
@@ -101,17 +135,25 @@ export class FooterHost {
       this.pi.events.on(MODULAR_FOOTER_UPDATE_WIDGET, (data) => this.update(data)),
       this.pi.events.on(MODULAR_FOOTER_UNHANDLED_INPUT, (data) => this.handleUnhandledInput(data)),
     ];
+    if (this.defaultsEnabled) this.subscribeDefaultEvents();
   }
 
   /** Stop listening and clear state. Used when a stopped host is replaced on reload. */
   retire(): void {
     this.leaveFooterFocus();
     this.detachTerminalInput();
+    this.detachBranchWatcher();
     this.clearTimers();
+    for (const unsubscribe of this.lifecycleUnsubscribers) unsubscribe();
+    this.lifecycleUnsubscribers = [];
     this.activeFooterToken = undefined;
     for (const unsubscribe of this.busUnsubscribers) unsubscribe();
     this.busUnsubscribers = [];
     this.listening = false;
+    this.sessionGeneration++;
+    this.gitStatus = undefined;
+    this.gitStatusRunning = false;
+    this.gitStatusPending = false;
     this.ctx = undefined;
     this.tui = undefined;
     this.theme = undefined;
@@ -125,6 +167,12 @@ export class FooterHost {
 
   start(ctx: ExtensionContext): void {
     this.listen();
+    this.detachBranchWatcher();
+    this.sessionGeneration++;
+    this.gitStatus = undefined;
+    this.gitStatusRunning = false;
+    this.gitStatusPending = false;
+    this.footerData = undefined;
     this.ctx = ctx;
     if (!ctx.hasUI) {
       this.leaveFooterFocus();
@@ -133,11 +181,11 @@ export class FooterHost {
       this.activeFooterToken = undefined;
       this.tui = undefined;
       this.theme = undefined;
-      this.footerData = undefined;
       this.lastBoxes = [];
       return;
     }
 
+    this.registerDefaultWidgets();
     this.detachTerminalInput();
     ctx.ui.setFooter((tui, theme, footerData) => {
       const token = {};
@@ -146,6 +194,21 @@ export class FooterHost {
       this.theme = theme;
       this.footerData = footerData;
       this.notifiedWidths.clear();
+      this.detachBranchWatcher();
+      if (this.defaultsEnabled) {
+        const onBranchChange = footerData?.onBranchChange;
+        if (typeof onBranchChange === "function") {
+          const off = onBranchChange(() => {
+            this.gitStatus = undefined;
+            this.syncDefaultWidgets(false);
+            this.refreshGitStatus();
+            this.invalidate();
+          });
+          if (typeof off === "function") this.branchUnsubscribe = off;
+        }
+        this.syncDefaultWidgets(false);
+        this.refreshGitStatus();
+      }
       return {
         render: (width: number) => this.render(width),
         invalidate: () => {
@@ -156,6 +219,11 @@ export class FooterHost {
           this.activeFooterToken = undefined;
           this.leaveFooterFocus();
           this.clearTimers();
+          this.detachBranchWatcher();
+          this.sessionGeneration++;
+          this.gitStatus = undefined;
+          this.gitStatusRunning = false;
+          this.gitStatusPending = false;
           this.tui = undefined;
           this.theme = undefined;
           this.footerData = undefined;
@@ -174,6 +242,7 @@ export class FooterHost {
   shutdown(): void {
     this.leaveFooterFocus();
     this.detachTerminalInput();
+    this.detachBranchWatcher();
     this.clearTimers();
     this.inFlightInput = undefined;
     const ctx = this.ctx;
@@ -183,6 +252,10 @@ export class FooterHost {
     } catch {
       // A stale UI context must not abort host cleanup.
     }
+    this.sessionGeneration++;
+    this.gitStatus = undefined;
+    this.gitStatusRunning = false;
+    this.gitStatusPending = false;
     this.ctx = undefined;
     this.tui = undefined;
     this.theme = undefined;
@@ -199,6 +272,124 @@ export class FooterHost {
   private detachTerminalInput(): void {
     this.terminalInputUnsubscribe?.();
     this.terminalInputUnsubscribe = undefined;
+  }
+
+  private detachBranchWatcher(): void {
+    this.branchUnsubscribe?.();
+    this.branchUnsubscribe = undefined;
+  }
+
+  private subscribeDefaultEvents(): void {
+    const subscribe = (this.pi as unknown as {
+      on?: (event: string, handler: (...args: any[]) => void) => (() => void) | void;
+    }).on;
+    if (typeof subscribe !== "function") return;
+
+    const on = (event: string, handler: (...args: any[]) => void) => {
+      const off = subscribe.call(this.pi, event, handler);
+      if (typeof off === "function") this.lifecycleUnsubscribers.push(off);
+    };
+
+    const refreshState = (_event: unknown, ctx?: ExtensionContext) => {
+      if (ctx) this.ctx = ctx;
+      this.syncDefaultWidgets(true);
+    };
+    on("session_info_changed", refreshState);
+    on("model_select", refreshState);
+    on("thinking_level_select", refreshState);
+    for (const event of ["tool_result", "turn_end", "agent_end", "user_bash"]) {
+      on(event, () => this.refreshGitStatus());
+    }
+  }
+
+  private upsertDefaultWidget(
+    definition: (typeof DEFAULT_WIDGETS)[number],
+    content: string[],
+  ): "changed" | "unchanged" | "skipped" {
+    const existing = this.widgets.get(definition.id);
+    if (existing) {
+      if (existing.builtin !== definition.key) return "skipped";
+      if (sameLines(existing.content, content)) return "unchanged";
+      existing.content = content;
+      return "changed";
+    }
+    const keyOccupied = [...this.widgets.values()].some(
+      (widget) => widget.id === definition.id || widget.key === definition.key,
+    );
+    if (keyOccupied) return "skipped";
+    this.widgets.set(definition.id, {
+      id: definition.id,
+      kind: definition.kind,
+      label: definition.label,
+      key: definition.key,
+      content,
+      focusable: false,
+      builtin: definition.key,
+    });
+    return "changed";
+  }
+
+  private registerDefaultWidgets(): void {
+    if (!this.defaultsEnabled || !this.ctx) return;
+    const theme = this.ctx.ui?.theme ?? this.theme;
+    const branch = this.footerData?.getGitBranch?.();
+    let changed = false;
+    for (const definition of DEFAULT_WIDGETS) {
+      const content = theme
+        ? renderDefaultWidget(definition.key, theme, this.ctx, branch, this.gitStatus)
+        : [];
+      if (this.upsertDefaultWidget(definition, content) === "changed") changed = true;
+    }
+    if (changed) this.invalidate();
+  }
+
+  private syncDefaultWidgets(invalidate: boolean): void {
+    if (!this.defaultsEnabled || !this.ctx) return;
+    const theme = this.ctx.ui?.theme ?? this.theme;
+    if (!theme) return;
+    const branch = this.footerData?.getGitBranch?.();
+    let changed = false;
+    for (const definition of DEFAULT_WIDGETS) {
+      const content = renderDefaultWidget(definition.key, theme, this.ctx, branch, this.gitStatus);
+      if (this.upsertDefaultWidget(definition, content) === "changed") changed = true;
+    }
+    if (changed && invalidate) this.invalidate();
+  }
+
+  private refreshGitStatus(): void {
+    if (!this.defaultsEnabled) return;
+    const cwd = this.ctx?.cwd;
+    const branch = this.footerData?.getGitBranch?.();
+    if (!cwd || !branch) {
+      if (this.gitStatus !== undefined) {
+        this.gitStatus = undefined;
+        this.syncDefaultWidgets(true);
+      }
+      return;
+    }
+    if (this.gitStatusRunning) {
+      this.gitStatusPending = true;
+      return;
+    }
+    const generation = this.sessionGeneration;
+    const expectedCwd = cwd;
+    const expectedBranch = branch;
+    this.gitStatusRunning = true;
+    this.gitStatusReader(cwd, (status) => {
+      if (generation !== this.sessionGeneration) return;
+      this.gitStatusRunning = false;
+      if (
+        this.ctx?.cwd === expectedCwd &&
+        this.footerData?.getGitBranch?.() === expectedBranch
+      ) {
+        this.gitStatus = status;
+        this.syncDefaultWidgets(true);
+      }
+      if (this.gitStatusPending) {
+        this.gitStatusPending = false;
+        this.refreshGitStatus();
+      }
+    });
   }
 
   private clearTimers(): void {
@@ -547,6 +738,7 @@ export class FooterHost {
       if (this.footerFocused) this.leaveFooterFocus();
       return [];
     }
+    this.syncDefaultWidgets(false);
     const flow: LayoutWidget[] = [];
     const dedicated: LayoutWidget[] = [];
     for (const widget of this.widgets.values()) {

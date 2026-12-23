@@ -1,0 +1,403 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { homedir } from "node:os";
+import { join, resolve, sep } from "node:path";
+import { FakeEvents, wrapEvents } from "./helpers/host-harness.ts";
+import { FooterHost } from "../src/host.ts";
+import { installModularFooter } from "../src/install.ts";
+import {
+  MODULAR_FOOTER_REGISTER_WIDGET,
+} from "../src/events.ts";
+import {
+  formatCwdForFooter,
+  formatGitWidget,
+  formatModelWidget,
+  parseGitStatus,
+  thinkingColorFor,
+  type GitStatus,
+} from "../src/defaults.ts";
+
+const COLOR_CODES: Record<string, number> = {
+  muted: 90,
+  accent: 91,
+  success: 92,
+  warning: 93,
+  error: 94,
+  dim: 95,
+  thinkingOff: 100,
+  thinkingMinimal: 101,
+  thinkingLow: 102,
+  thinkingMedium: 103,
+  thinkingHigh: 104,
+  thinkingXhigh: 105,
+  thinkingMax: 106,
+};
+
+function makeTheme() {
+  return {
+    fg(color: string, text: string) {
+      const code = COLOR_CODES[color];
+      if (code === undefined) throw new Error(`unexpected theme color: ${color}`);
+      return `\x1b[38;5;${code}m${text}\x1b[39m`;
+    },
+  };
+}
+
+const stripAnsi = (text: string) => text.replace(/\x1b\[[0-9;]*m/g, "");
+const colored = (color: string, text: string) =>
+  `\x1b[38;5;${COLOR_CODES[color]}m${text}\x1b[39m`;
+
+function setupDefaultHost() {
+  const events = new FakeEvents();
+  const handlers = new Map<string, Array<(...args: any[]) => any>>();
+  const notifications: Array<[string, string]> = [];
+  const theme = makeTheme();
+  const home = process.env.HOME || process.env.USERPROFILE;
+  const cwd = home ? join(home, "projects", "demo") : resolve("projects", "demo");
+
+  const pi: any = {
+    events: wrapEvents(events),
+    on(event: string, handler: (...args: any[]) => any) {
+      const list = handlers.get(event) ?? [];
+      list.push(handler);
+      handlers.set(event, list);
+      return () => {
+        const current = handlers.get(event);
+        if (!current) return;
+        const index = current.indexOf(handler);
+        if (index !== -1) current.splice(index, 1);
+      };
+    },
+  };
+
+  const fakePi = {
+    pi,
+    emit(event: string, ...args: any[]) {
+      for (const handler of [...(handlers.get(event) ?? [])]) handler(...args);
+    },
+  };
+
+  let sessionName = "Work title";
+  let branch: string | null = "main";
+  const branchCallbacks = new Set<() => void>();
+  const footerData = {
+    getGitBranch: () => branch,
+    onBranchChange(callback: () => void) {
+      branchCallbacks.add(callback);
+      return () => branchCallbacks.delete(callback);
+    },
+    getExtensionStatuses: () => new Map<string, string>(),
+    getAvailableProviderCount: () => 1,
+  };
+  const statusCallbacks: Array<(status: GitStatus | undefined) => void> = [];
+  const model = { id: "model-a", provider: "ignored-provider", reasoning: true };
+
+  let footer: { render(width: number): string[]; dispose?(): void } | undefined;
+  const tui = { requestRender() {}, getFocusedComponent: () => null };
+  const ctx: any = {
+    hasUI: true,
+    cwd,
+    sessionManager: {
+      getSessionName: () => sessionName,
+    },
+    model,
+    thinkingLevel: "high",
+    ui: {
+      theme,
+      notify(message: string, type: string) {
+        notifications.push([message, type]);
+      },
+      setFooter(factory: any) {
+        footer = factory ? factory(tui, theme, footerData) : undefined;
+      },
+      onTerminalInput() {
+        return () => {};
+      },
+      getEditorText() {
+        return "";
+      },
+    },
+  };
+
+  const host = new FooterHost(pi, {
+    defaults: true,
+    readGitStatus: (_cwd, callback) => {
+      statusCallbacks.push(callback);
+    },
+  });
+  host.listen();
+  host.start(ctx);
+
+  return {
+    ctx,
+    events,
+    host,
+    notifications,
+    fakePi,
+    expectedCwd: formatCwdForFooter(cwd, home),
+    setSessionName(name: string) {
+      sessionName = name;
+    },
+    setBranch(next: string | null) {
+      branch = next;
+      for (const callback of [...branchCallbacks]) callback();
+    },
+    resolveGitStatus(status: GitStatus | undefined) {
+      const callback = statusCallbacks.shift();
+      assert.ok(callback, "expected a pending git status read");
+      callback(status);
+    },
+    hasPendingGitStatus() {
+      return statusCallbacks.length > 0;
+    },
+    register(payload: unknown) {
+      events.emit(MODULAR_FOOTER_REGISTER_WIDGET, payload);
+    },
+    render(width = 160) {
+      return footer!.render(width);
+    },
+  };
+}
+
+test("default widgets render cwd, git state, title, and model with thinking level colors", () => {
+  const env = setupDefaultHost();
+
+  const raw = env.render()[0]!;
+  assert.equal(
+    stripAnsi(raw).trimEnd(),
+    `${env.expectedCwd} │ main │ Work title │ model-a • high`,
+  );
+  assert.ok(raw.includes(colored("muted", env.expectedCwd)));
+  assert.ok(raw.includes(colored("muted", "main")));
+  assert.ok(raw.includes(colored("accent", "Work title")));
+  assert.ok(raw.includes(colored("thinkingHigh", "model-a")));
+  assert.ok(raw.includes(colored("dim", " • ")));
+  assert.ok(raw.includes(colored("thinkingHigh", "high")));
+  assert.ok(!raw.includes("thinking:"));
+
+  env.resolveGitStatus({ dirty: true, conflicted: false, ahead: 2, behind: 1 });
+  const dirtyRaw = env.render()[0]!;
+  assert.ok(stripAnsi(dirtyRaw).includes("main* ↑2 ↓1"));
+  assert.ok(dirtyRaw.includes(colored("warning", "main* ↑2 ↓1")));
+
+  env.setBranch("feature");
+  const branchRaw = env.render()[0]!;
+  assert.ok(stripAnsi(branchRaw).includes("feature"));
+  assert.ok(branchRaw.includes(colored("muted", "feature")));
+  assert.ok(env.hasPendingGitStatus());
+
+  env.resolveGitStatus({ dirty: false, conflicted: false, ahead: 0, behind: 0 });
+  const cleanRaw = env.render()[0]!;
+  assert.ok(cleanRaw.includes(colored("success", "feature")));
+
+  env.ctx.thinkingLevel = "medium";
+  env.ctx.model = { id: "model-b", provider: "ignored-provider", reasoning: true };
+  void env.fakePi.emit("model_select", { type: "model_select" }, env.ctx);
+  void env.fakePi.emit("thinking_level_select", { type: "thinking_level_select" }, env.ctx);
+  const levelRaw = env.render()[0]!;
+  assert.ok(stripAnsi(levelRaw).includes("model-b • medium"));
+  assert.ok(levelRaw.includes(colored("thinkingMedium", "model-b")));
+  assert.ok(levelRaw.includes(colored("thinkingMedium", "medium")));
+
+  env.setSessionName("Renamed");
+  void env.fakePi.emit("session_info_changed", { type: "session_info_changed", name: "Renamed" }, env.ctx);
+  assert.ok(stripAnsi(env.render()[0]!).includes("Renamed"));
+
+  env.ctx.model = { id: "model-b", provider: "ignored-provider", reasoning: false };
+  void env.fakePi.emit("model_select", { type: "model_select" }, env.ctx);
+  const noThinking = stripAnsi(env.render()[0]!);
+  assert.ok(noThinking.includes("model-b"));
+  assert.ok(!noThinking.includes("•"));
+  assert.ok(!noThinking.includes("medium"));
+
+  env.host.shutdown();
+});
+
+test("installModularFooter enables default widgets", () => {
+  const events = new FakeEvents();
+  const handlers = new Map<string, Array<(...args: any[]) => any>>();
+  const pi: any = {
+    events: wrapEvents(events),
+    on(event: string, handler: (...args: any[]) => any) {
+      const list = handlers.get(event) ?? [];
+      list.push(handler);
+      handlers.set(event, list);
+      return () => {
+        const current = handlers.get(event);
+        if (!current) return;
+        const index = current.indexOf(handler);
+        if (index !== -1) current.splice(index, 1);
+      };
+    },
+  };
+  installModularFooter(pi);
+
+  const theme = makeTheme();
+  const home = process.env.HOME || process.env.USERPROFILE;
+  const cwd = home ? join(home, "projects") : resolve("projects");
+  const footerData = {
+    getGitBranch: () => null,
+    onBranchChange: () => () => {},
+    getExtensionStatuses: () => new Map<string, string>(),
+    getAvailableProviderCount: () => 1,
+  };
+  let footer: { render(width: number): string[] } | undefined;
+  const ctx: any = {
+    hasUI: true,
+    cwd,
+    sessionManager: { getSessionName: () => "Installed title" },
+    model: { id: "installed-model", provider: "ignored", reasoning: true },
+    thinkingLevel: "low",
+    ui: {
+      theme,
+      notify() {},
+      setFooter(factory: any) {
+        footer = factory
+          ? factory({ requestRender() {}, getFocusedComponent: () => null }, theme, footerData)
+          : undefined;
+      },
+      onTerminalInput() {
+        return () => {};
+      },
+      getEditorText() {
+        return "";
+      },
+    },
+  };
+
+  for (const handler of handlers.get("session_start") ?? []) {
+    handler({ type: "session_start", reason: "startup" }, ctx);
+  }
+  const line = stripAnsi(footer!.render(140)[0]!).trimEnd();
+  assert.ok(line.includes(formatCwdForFooter(cwd, home)));
+  assert.ok(line.includes("Installed title"));
+  assert.ok(line.includes("installed-model • low"));
+  assert.ok(!line.includes("ignored"));
+
+  for (const handler of handlers.get("session_shutdown") ?? []) {
+    handler({ type: "session_shutdown", reason: "quit" }, ctx);
+  }
+});
+
+test("provider overrides a default widget by key only with override: true", () => {
+  const env = setupDefaultHost();
+  const before = stripAnsi(env.render()[0]!).trimEnd();
+
+  env.register({
+    id: "provider.model",
+    kind: "flow",
+    content: ["custom model"],
+    key: "model",
+  });
+  assert.equal(stripAnsi(env.render()[0]!).trimEnd(), before);
+  assert.match(env.notifications[0]?.[0] ?? "", /conflicts with existing widget/);
+
+  env.register({
+    id: "provider.model",
+    kind: "flow",
+    content: ["custom model"],
+    key: "model",
+    override: true,
+  });
+  const after = stripAnsi(env.render()[0]!).trimEnd();
+  assert.equal(after, before.replace("model-a • high", "custom model"));
+
+  env.ctx.model = { id: "model-b", provider: "ignored-provider", reasoning: true };
+  void env.fakePi.emit("model_select", { type: "model_select" }, env.ctx);
+  assert.ok(stripAnsi(env.render()[0]!).includes("custom model"));
+  assert.ok(!stripAnsi(env.render()[0]!).includes("model-b"));
+
+  env.host.shutdown();
+});
+
+test("formatModelWidget combines model and thinking level", () => {
+  const theme = makeTheme();
+  assert.deepEqual(formatModelWidget(theme as any, "deepseek", "high", true), [
+    `${colored("thinkingHigh", "deepseek")}${colored("dim", " • ")}${colored("thinkingHigh", "high")}`,
+  ]);
+  assert.deepEqual(formatModelWidget(theme as any, "deepseek", "off", true), [
+    `${colored("thinkingOff", "deepseek")}${colored("dim", " • ")}${colored("thinkingOff", "thinking off")}`,
+  ]);
+  assert.deepEqual(formatModelWidget(theme as any, "deepseek", undefined, true), [
+    `${colored("thinkingOff", "deepseek")}${colored("dim", " • ")}${colored("thinkingOff", "thinking off")}`,
+  ]);
+  assert.deepEqual(formatModelWidget(theme as any, "deepseek", "high", false), [
+    colored("thinkingOff", "deepseek"),
+  ]);
+  assert.deepEqual(formatModelWidget(theme as any, undefined, "high", true), []);
+});
+
+test("parseGitStatus handles clean, dirty, ahead/behind, and conflicts", () => {
+  assert.deepEqual(
+    parseGitStatus(
+      [
+        "# branch.oid 123456",
+        "# branch.head main",
+        "# branch.ab +3 -2",
+      ].join("\n"),
+    ),
+    { dirty: false, conflicted: false, ahead: 3, behind: 2 },
+  );
+
+  assert.deepEqual(
+    parseGitStatus(
+      [
+        "# branch.oid 123456",
+        "# branch.head main",
+        "1 .M N... 100644 100644 100644 abc abc file.txt",
+        "? untracked.txt",
+      ].join("\n"),
+    ),
+    { dirty: true, conflicted: false, ahead: 0, behind: 0 },
+  );
+
+  assert.deepEqual(
+    parseGitStatus(
+      [
+        "# branch.oid 123456",
+        "# branch.head main",
+        "u UU N... 100644 100644 100644 abc abc conflict.txt",
+      ].join("\n"),
+    ),
+    { dirty: true, conflicted: true, ahead: 0, behind: 0 },
+  );
+});
+
+test("formatGitWidget follows git color conventions", () => {
+  const theme = makeTheme();
+  const clean = { dirty: false, conflicted: false, ahead: 0, behind: 0 };
+  const dirty = { dirty: true, conflicted: false, ahead: 0, behind: 0 };
+  const conflict = { dirty: true, conflicted: true, ahead: 0, behind: 0 };
+
+  assert.deepEqual(formatGitWidget(theme as any, "main", clean), [colored("success", "main")]);
+  assert.deepEqual(formatGitWidget(theme as any, "main", dirty), [colored("warning", "main*")]);
+  assert.deepEqual(formatGitWidget(theme as any, "main", conflict), [colored("error", "main!")]);
+  assert.deepEqual(formatGitWidget(theme as any, "detached", clean), [
+    colored("warning", "detached"),
+  ]);
+  assert.deepEqual(formatGitWidget(theme as any, "main", undefined), [
+    colored("muted", "main"),
+  ]);
+  assert.deepEqual(formatGitWidget(theme as any, "", clean), []);
+});
+
+test("formatCwdForFooter shortens paths inside home and leaves outside paths intact", () => {
+  const home = resolve("/tmp/pi-home");
+  assert.equal(formatCwdForFooter(home, home), "~");
+  assert.equal(formatCwdForFooter(join(home, "proj"), home), `~${sep}proj`);
+  assert.equal(
+    formatCwdForFooter(resolve(home, "..", "other"), home),
+    resolve(home, "..", "other"),
+  );
+});
+
+test("thinkingColorFor maps pi thinking levels to theme tokens", () => {
+  assert.equal(thinkingColorFor("off"), "thinkingOff");
+  assert.equal(thinkingColorFor("minimal"), "thinkingMinimal");
+  assert.equal(thinkingColorFor("low"), "thinkingLow");
+  assert.equal(thinkingColorFor("medium"), "thinkingMedium");
+  assert.equal(thinkingColorFor("high"), "thinkingHigh");
+  assert.equal(thinkingColorFor("xhigh"), "thinkingXhigh");
+  assert.equal(thinkingColorFor("max"), "thinkingMax");
+  assert.equal(thinkingColorFor(undefined), "thinkingOff");
+});

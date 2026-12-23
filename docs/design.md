@@ -31,6 +31,7 @@ The package is both a standalone extension and a library dependency:
 | `src/focus.ts` | Pure directional navigation over `FooterWidgetBox[]`: row grouping, left/right within a row, up/down between adjacent rows. |
 | `src/composer.ts` | Focused-composer detection and entry-key heuristics using public editor state. |
 | `src/client.ts` | Provider client helper: lifecycle, event filtering, default key rejection, widget subscriptions. |
+| `src/defaults.ts` | Default footer widget definitions, formatting, Pi thinking-level color mapping, and git status parsing/reading. |
 | `src/emphasis.ts` | Width-stable ANSI bold/inverse line emphasis helpers. |
 | `src/templates/selection.ts` | Shared selection/keyed-list state and handle behavior for prebuilt list/grid templates. |
 | `src/templates/*.ts` | Prebuilt flow-list, tree-grid, and vertical-list templates. |
@@ -65,11 +66,17 @@ The split keeps layout, focus geometry, and input routing testable without TUI o
 
 ## Widget keys, overrides, and built-ins
 
-- Registration accepts an optional semantic `key` in addition to the widget `id` (e.g. `"model"`, `"cwd"`, `"thinking"`, `"context"`).
+- Registration accepts an optional semantic `key` in addition to the widget `id` (e.g. `"model"`, `"cwd"`, `"git"`, `"title"`, `"context"`).
 - A registration conflicts if an existing widget has the same `id` or the same `key`.
   - Without `override: true`, the new registration is rejected with a one-time diagnostic naming the existing widget.
   - With `override: true`, conflicting widgets are replaced. When the conflicting id differs, the replacement takes the first conflicting slot so layout position is preserved.
-- Built-in widgets will be ordinary widgets registered with reserved keys — there is no special "built-in yields" behavior. An extension taking over a built-in key declares `override: true`. Actual built-ins (cwd, model, thinking level, context, git branch) are planned; the key/override mechanics are implemented now.
+- Default widgets are ordinary keyed registry entries registered by the host during host startup; there is no separate precedence system. An extension taking over a reserved key declares `override: true`; without it the registration is rejected as a conflict. Defaults yield to a widget whose key was already claimed before default registration.
+- Implemented default keys (`src/defaults.ts`):
+  - `cwd`: home-shortened cwd, `muted`.
+  - `git`: branch plus dirty (`*`), conflict (`!`), and ahead/behind (`↑n`/`↓n`) markers from `footerData.getGitBranch()` and asynchronous `git status --porcelain=v2 --branch`; clean `success`, dirty/detached `warning`, conflict `error`, unknown `muted`. Refreshed on branch changes and tool/turn/agent/bash events.
+  - `title`: session name, `accent`; hidden until named.
+  - `model`: model id plus thinking level (`<id> • <level>`, or `thinking off`; model id alone for non-reasoning models), colored with Pi's `thinkingOff`…`thinkingMax` palette; provider prefix is omitted.
+- Remaining planned built-ins (context meter, extension statuses, etc.) will use the same keyed mechanism.
 
 ## Width notifications
 
@@ -93,7 +100,7 @@ The split keeps layout, focus geometry, and input routing testable without TUI o
   - `Escape`: exit footer focus.
   - `Tab` and any other declined key: consumed no-op (Tab is not a host traversal key).
 - When the focused widget unregisters, becomes non-focusable, or its content becomes empty, footer focus exits.
-- `focus-changed` informs providers when a widget gains or loses focus so they can re-push focus-styled content. `focusable` widgets in layout order are navigation candidates; non-focusable widgets (planned built-ins) are skipped.
+- `focus-changed` informs providers when a widget gains or loses focus so they can re-push focus-styled content. `focusable` widgets in layout order are navigation candidates; non-focusable widgets (including all defaults) are skipped.
 - Providers execute their own actions on handled keys (e.g. opening a transcript, toggling a control, printing a demo label). The host has no notion of widget semantics.
 - **Mouse** (planned, not wired): hit-testing against layout boxes, coordinate retargeting to widget-local coordinates, and `mouse`/`unhandled-mouse` delivery. Mouse dispatch is only available in the fullscreen renderer, so keyboard navigation is primary and mouse is optional.
 

@@ -102,6 +102,19 @@ Useful handle methods:
 
 Widget ordering is **not** a contract: pi may load extensions in any order and providers must not rely on relative placement.
 
+### Default keyed widgets
+
+The host automatically registers these non-focusable default flow widgets (hidden while their data is unavailable). Each keeps the same behavior on session transitions and updates when its data changes:
+
+| Key | Display | Styling |
+| --- | --- | --- |
+| `cwd` | Home-shortened current directory (`~/project`) | `muted` |
+| `git` | Branch name with `*` dirty, `!` conflict, and `↑n`/`↓n` ahead/behind markers | clean `success` (green), dirty/detached `warning` (yellow), conflict `error` (red), status unknown `muted` |
+| `title` | Session name | `accent` |
+| `model` | `<model-id> • <thinking-level>` (for non-reasoning models only the model id; off is `thinking off`); never includes the provider | Both parts use Pi's thinking-level palette (`thinkingOff` … `thinkingMax`), matching the editor border; bullet is `dim` |
+
+Default widgets are ordinary keyed registry entries: to replace one, register a widget with the same `key` and `override: true` (without `override`, the registration is rejected with a diagnostics warning). The host registers them during session startup before normal provider helper registrations; if a provider has already claimed a key earlier, the default yields to that widget instead of replacing it.
+
 ## 4. Flow vs. dedicated widgets
 
 - **`flow`**: intrinsic-width content, packed left-to-right by the host with a dim ` │ ` separator. The whole widget wraps to the next flow line when it does not fit. **Never receives `width-changed`**; it cannot adapt to footer width.

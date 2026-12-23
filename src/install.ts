@@ -42,7 +42,7 @@ export function installModularFooter(pi: ExtensionAPI): void {
   }
   if (claimed) return;
 
-  const host = new FooterHost(pi);
+  const host = new FooterHost(pi, { defaults: true });
   let status: ClaimStatus = "pending";
   let retired = false;
   let stopProbe = () => {};
