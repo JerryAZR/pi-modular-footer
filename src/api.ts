@@ -13,6 +13,14 @@ export {
 export { installModularFooter } from "./install.ts";
 
 export {
+  createFlowListWidget,
+  type FlowListMarkers,
+  type FlowListSelectionEmphasis,
+  type FlowListWidgetHandle,
+  type FlowListWidgetOptions,
+} from "./templates/flow-list.ts";
+
+export {
   createFooterWidget,
   type FooterWidgetContentSource,
   type FooterWidgetFocusState,

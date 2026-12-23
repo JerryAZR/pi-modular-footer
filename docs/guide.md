@@ -138,21 +138,61 @@ Content is an array of pre-rendered terminal lines. The host measures ANSI-aware
 
 ## 7. Using prebuilt widget templates
 
-**Current status:** this package's public API exports the generic `createFooterWidget` helper and primitives, not prebuilt template adapters yet. The provider client-helper package will ship templates on top of this base. Until then, the patterns below (and the standalone files in `examples/`) are the reference templates.
+Templates build on `createFooterWidget` and own their visual/interaction chrome while obeying the same width-stable, edge-fallthrough contracts.
 
-When templates are available, they still follow the same rules:
+**Available now:** `createFlowListWidget` (horizontal flow list). The responsive grid template is planned; `examples/responsive-grid.ts` remains the custom reference for now.
+
+Template rules:
 
 - Templates/helper generate the unique UUID `id` automatically; you never supply one.
 - Supply a diagnostic `label`, and a semantic `key` plus `override: true` only when deliberately claiming a well-known slot.
-- Supply lifecycle/context callbacks; templates should finalize content through the same width-stable focus contract and edge-fallthrough input conventions.
+- Supply lifecycle/context callbacks; item styling stays width-stable and boundary keys decline to the host.
 - Call template factories during the extension factory (see lifecycle note below), not lazily mid-session.
 
-Reference template categories:
+### `createFlowListWidget`
+
+Renders a horizontal single-line flow list with marker-based selection:
+
+```
+unfocused:  Run: ▷ typecheck  ▷ build  ▷ test  ▷ package
+focused:    Run: ▷ typecheck  ▶ build  ▷ test  ▷ package
+```
+
+- Unfocused means no visible selection: all markers are hollow.
+- Focused selected item uses the filled marker; the internal selection is remembered across blur and restored on refocus.
+- `Left`/`Right` move selection and decline at the ends (edge fallthrough); `Up`/`Down`/`Escape` decline to host navigation/exit; `Space`/`Enter` activate.
+- Empty lists become non-focusable; provide `emptyText` to render a muted placeholder.
+- `selectionEmphasis` defaults to `"none"` (marker only); use `"bold"` or `"inverse"` if the filled marker alone is not clear enough in a theme/font.
+
+```ts
+import { createFlowListWidget } from "pi-modular-footer/api";
+
+const list = createFlowListWidget(pi, {
+  title: "Run",                     // optional muted prefix: "Run: "
+  label: "run task list",           // diagnostics name
+  items: ["typecheck", "build", "test", "package"],
+  key: (task) => task,              // preserve selection across setItems/reorder
+  renderItem: (task) => task,       // label text only; template adds marker/chrome
+  selectionEmphasis: "none",
+  markers: { unselected: "▷", selected: "▶" }, // optional glyph override
+  onSelectionChange: (task, index, ctx) => {},
+  onActivate: (task, index, ctx) => ctx.ui.notify(`run ${task}`, "info"),
+});
+
+list.setItems(["typecheck", "test"]); // selection preserved by key or clamped
+list.selectIndex(0);
+list.selectKey("test");
+list.refresh();
+list.dispose();
+```
+
+Markers are width-normalized automatically if custom glyphs have different visible widths. `renderItem` returns label content only (may contain ANSI); the template applies marker, spacing, truncation, and selection/focus styling so width does not change on focus transitions.
+
+Other template categories still serve as custom patterns until shipped:
 
 1. **Status/readout (non-focusable flow):** text from `ctx`/events via `refresh()`.
 2. **Button/toggle (focusable flow):** default whole-widget inverse focus; handle activation (`Space`/`Enter`) and update state.
-3. **Horizontal list (focusable flow, `1×N`):** internal selection consumed with Left/Right, edge fallthrough, item-level inverse highlight, activation callback.
-4. **Responsive grid/list (`N×1` or `R×C`, dedicated):** `onWidth` sets width then `refresh()`; selection persists across reflow; boundary fallthrough; last column/cell truncation handled provider-side.
+3. **Responsive grid/list (`N×1` or `R×C`, dedicated):** `onWidth` sets width then `refresh()`; selection persists across reflow; boundary fallthrough; last column/cell truncation handled provider-side.
 
 ## 8. Defining custom widgets
 
@@ -191,7 +231,7 @@ const toggle = createFooterWidget(pi, {
 
 Default focus visual inverts the whole toggle when focused.
 
-### Horizontal list (flow, consumes Left/Right)
+### Horizontal list (custom, without template)
 
 ```ts
 let selected = 0;

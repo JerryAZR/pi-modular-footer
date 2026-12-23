@@ -11,7 +11,8 @@
 - Provider client helper base (`createFooterWidget`) with automatic UUID `id` generation (exposed via `widget.id`), automatic lifecycle/disposal, event filtering, default input rejection, focus/width/input subscriptions (callbacks receive `ctx`), `{ focused }` content state, explicit `update()`/`refresh()` content semantics, `setFocusable()`/`isFocused()`, label-inclusive diagnostics, and width-stable default inverse focus visual (overridable via `focusVisual`; `onFocus` is a side-effect notification hook).
 - Public API entry (`pi-modular-footer/api`) exporting constants, types, `installModularFooter`, and `createFooterWidget`.
 - `getWidgetBoxes()` on the host.
-- Tests: layout, directional focus geometry, host focus/input routing, registry key/override, install claims, client helper.
+- Prebuilt template: `createFlowListWidget` (horizontal flow list with ▷/▶ marker selection, hidden-cursor blur behavior, keyed `setItems`, empty/emphasis options); grid template planned.
+- Tests: layout, directional focus geometry, host focus/input routing, registry key/override, install claims, client helper, flow list template.
 
 ## Planned / not wired
 
