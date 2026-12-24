@@ -2,14 +2,15 @@ import { execFile } from "node:child_process";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { colorToOkhsl, okhslColor, type Color } from "@earendil-works/pi-tui";
 import type { ExtensionContext, Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
+import type { FooterWidgetKind } from "./types.ts";
 
-export type DefaultWidgetKey = "cwd" | "git" | "context" | "model";
+export type DefaultWidgetKey = "cwd" | "git" | "context" | "model" | "statuses";
 
 export type DefaultWidgetDefinition = {
   key: DefaultWidgetKey;
   id: string;
   label: string;
-  kind: "flow";
+  kind: FooterWidgetKind;
 };
 
 export const DEFAULT_WIDGETS: readonly DefaultWidgetDefinition[] = [
@@ -17,6 +18,7 @@ export const DEFAULT_WIDGETS: readonly DefaultWidgetDefinition[] = [
   { key: "git", id: "modular-footer.git", label: "git state", kind: "flow" },
   { key: "model", id: "modular-footer.model", label: "model and thinking", kind: "flow" },
   { key: "context", id: "modular-footer.context", label: "context", kind: "flow" },
+  { key: "statuses", id: "modular-footer.statuses", label: "extension statuses", kind: "dedicated" },
 ];
 
 const CONTEXT_BAR_WIDTH = 10;
@@ -243,18 +245,36 @@ export function formatGitWidget(
   return [theme.fg(color, text)];
 }
 
+export function sanitizeStatusText(text: string): string {
+  return text.replace(/[\r\n\t]/g, " ").replace(/ +/g, " ").trim();
+}
+
+export function formatStatusesWidget(
+  statuses: ReadonlyMap<string, string> | undefined,
+): string[] {
+  if (!statuses || statuses.size === 0) return [];
+  const parts = [...statuses.entries()]
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([, text]) => sanitizeStatusText(text))
+    .filter((text) => text.length > 0);
+  return parts.length > 0 ? [parts.join(" ")] : [];
+}
+
 export function renderDefaultWidget(
   key: DefaultWidgetKey,
   theme: Theme,
   ctx: ExtensionContext,
   branch: string | null | undefined,
   gitStatus: GitStatus | undefined,
+  extensionStatuses?: ReadonlyMap<string, string>,
 ): string[] {
   switch (key) {
     case "cwd":
       return formatCwdWidget(theme, ctx.cwd);
     case "git":
       return formatGitWidget(theme, branch, gitStatus);
+    case "statuses":
+      return formatStatusesWidget(extensionStatuses);
     case "context":
       return formatContextWidget(
         theme,

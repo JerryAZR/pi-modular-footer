@@ -104,7 +104,7 @@ Widget ordering is **not** a contract: pi may load extensions in any order and p
 
 ### Default keyed widgets
 
-The host automatically registers these non-focusable default flow widgets (hidden while their data is unavailable). Each keeps the same behavior on session transitions and updates when its data changes:
+The host automatically registers these non-focusable default widgets (hidden while their data is unavailable). Each keeps the same behavior on session transitions and updates when its data changes:
 
 | Key | Display | Styling |
 | --- | --- | --- |
@@ -112,8 +112,11 @@ The host automatically registers these non-focusable default flow widgets (hidde
 | `git` | Branch glyph `⎇` prefix and branch name, with `*` dirty, `!` conflict, and `↑n`/`↓n` ahead/behind markers | Whole entry (including icon) uses clean `success` (green), dirty/detached `warning` (yellow), conflict `error` (red), status unknown `muted` |
 | `model` | `<model-id> • <thinking-level>` (for non-reasoning models only the model id; off is `thinking off`); never includes the provider | Both parts use Pi's thinking-level palette (`thinkingOff` … `thinkingMax`), matching the editor border; bullet is `dim` |
 | `context` | `context:` label, 10-cell `━` progress line (filled portion uses a contrast-boosted threshold color — brighter/more saturated on dark themes, darker on light themes — plus bold; unfilled portion `dim`), rounded percentage, and compact used/cap tokens (e.g. `40% 51.2K/128K`); unknown usage shows an unfilled line and `?/cap` (for example after compaction); hidden without a context window | `<50%` `success` (green), `50–75%` `warning` (yellow), `>75%` `error` (red); unfilled track and label `dim`; token counts `muted` |
+| `statuses` | Dedicated full-width row after the flow area showing extension statuses set through `ctx.ui.setStatus(key, text)` / `footerData.getExtensionStatuses()`: sorted alphabetically by key, newlines/tabs collapsed and whitespace sanitized, ANSI styling preserved, non-empty texts joined with spaces; hidden when empty | Raw extension-provided styling is preserved; the host does not wrap status text in a theme color |
 
-Default widgets are registered in the deterministic order `cwd`, `git`, `model`, `context` (rendered left-to-right in flow). Within one extension, provider widgets also render in their registration order, since the host uses insertion-ordered storage; ordering across differing extensions is still not a contract.
+Default flow widgets are registered in the deterministic order `cwd`, `git`, `model`, `context` (rendered left-to-right in flow). The `statuses` default is a dedicated row, so it renders after all flow rows; it updates when `ctx.ui.setStatus()` triggers a render and can be overridden with `key: "statuses"` + `override: true`. Within one extension, provider widgets also render in their registration order, since the host uses insertion-ordered storage; ordering across differing extensions is still not a contract.
+
+Extensions do not need to use the widget API just to contribute status text: existing `ctx.ui.setStatus()` calls keep working and are collected into the `statuses` row. Several small examples live in `examples/status-agent.ts`, `examples/status-tools.ts`, and `examples/status-ticker.ts`; run them together with the standalone host via `pi -e ./index.ts -e examples/status-agent.ts -e examples/status-tools.ts -e examples/status-ticker.ts`.
 
 Default widgets are ordinary keyed registry entries: to replace one, register a widget with the same `key` and `override: true` (without `override`, the registration is rejected with a diagnostics warning). Overriding keeps the replaced widget's slot position. The host registers defaults during session startup before normal provider helper registrations; if a provider has already claimed a key earlier, the default yields to that widget instead of replacing it.
 

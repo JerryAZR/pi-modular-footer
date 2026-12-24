@@ -6,6 +6,7 @@ import {
   colorToRgb,
   okhslColor,
   rgbColor,
+  visibleWidth,
   type Color,
 } from "@earendil-works/pi-tui";
 import { FakeEvents, wrapEvents } from "./helpers/host-harness.ts";
@@ -18,6 +19,7 @@ import {
   formatCwdForFooter,
   formatGitWidget,
   formatModelWidget,
+  formatStatusesWidget,
   formatTokenCount,
   parseGitStatus,
   thinkingColorFor,
@@ -134,6 +136,7 @@ function setupDefaultHost() {
   // callback without its receiver must fail.
   class FakeFooterData {
     readonly branchChangeCallbacks = new Set<() => void>();
+    readonly extensionStatuses = new Map<string, string>();
     branch: string | null = "main";
     getGitBranch() {
       return this.branch;
@@ -143,7 +146,11 @@ function setupDefaultHost() {
       return () => this.branchChangeCallbacks.delete(callback);
     }
     getExtensionStatuses() {
-      return new Map<string, string>();
+      return this.extensionStatuses;
+    }
+    setStatus(key: string, text: string | undefined) {
+      if (text === undefined) this.extensionStatuses.delete(key);
+      else this.extensionStatuses.set(key, text);
     }
     getAvailableProviderCount() {
       return 1;
@@ -182,6 +189,10 @@ function setupDefaultHost() {
       },
       getEditorText() {
         return "";
+      },
+      setStatus(key: string, text: string | undefined) {
+        footerData.setStatus(key, text);
+        tui.requestRender();
       },
     },
   };
@@ -433,6 +444,76 @@ test("provider overrides a default widget by key only with override: true", () =
   assert.ok(stripAnsi(env.render()[0]!).includes("custom model"));
   assert.ok(!stripAnsi(env.render()[0]!).includes("model-b"));
 
+  env.host.shutdown();
+});
+
+test("statuses default widget renders sorted sanitized extension statuses on a dedicated row", () => {
+  const env = setupDefaultHost();
+  assert.equal(env.render(160).length, 1);
+
+  env.ctx.ui.setStatus("zeta", "zeta: done");
+  env.ctx.ui.setStatus("alpha", "\x1b[32malpha:\tready\n now\x1b[39m");
+  env.ctx.ui.setStatus("empty", " \n\t ");
+  let lines = env.render(160);
+  assert.equal(lines.length, 2);
+  assert.ok(!stripAnsi(lines[0]!).includes("zeta"));
+  assert.equal(
+    lines[1]!.trimEnd(),
+    "\x1b[32malpha: ready now\x1b[39m zeta: done",
+  );
+  assert.equal(visibleWidth(lines[1]!), 160);
+
+  env.ctx.ui.setStatus("zeta", undefined);
+  env.ctx.ui.setStatus("alpha", "alpha: updated");
+  lines = env.render(40);
+  assert.equal(stripAnsi(lines.at(-1)!).trimEnd(), "alpha: updated");
+  assert.equal(visibleWidth(lines.at(-1)!), 40);
+
+  env.ctx.ui.setStatus("alpha", "x".repeat(100));
+  lines = env.render(20);
+  assert.equal(visibleWidth(lines.at(-1)!), 20);
+  assert.equal(stripAnsi(lines.at(-1)!).trimEnd(), `${"x".repeat(17)}...`);
+
+  env.ctx.ui.setStatus("alpha", undefined);
+  assert.equal(env.render(160).length, 1);
+
+  env.host.shutdown();
+});
+
+test("formatStatusesWidget sorts keys, sanitizes whitespace, and hides empty statuses", () => {
+  assert.deepEqual(formatStatusesWidget(new Map()), []);
+  assert.deepEqual(formatStatusesWidget(new Map([["empty", " \t\n "]])), []);
+  assert.deepEqual(
+    formatStatusesWidget(
+      new Map([
+        ["z", " z \t\n done "],
+        ["a", "a  ok"],
+      ]),
+    ),
+    ["a ok z done"],
+  );
+  const ansi = "\x1b[32mgreen\x1b[39m";
+  assert.deepEqual(formatStatusesWidget(new Map([["x", ansi]])), [ansi]);
+});
+
+test("provider can override the statuses default by key", () => {
+  const env = setupDefaultHost();
+  env.ctx.ui.setStatus("alpha", "ignored status");
+  env.register({
+    id: "provider.statuses",
+    kind: "flow",
+    content: ["custom statuses"],
+    key: "statuses",
+    override: true,
+  });
+
+  const lines = env.render(160);
+  assert.equal(lines.length, 1);
+  assert.ok(stripAnsi(lines[0]!).includes("custom statuses"));
+  assert.ok(!stripAnsi(lines.join("\n")).includes("ignored status"));
+
+  env.ctx.ui.setStatus("alpha", "changed status");
+  assert.ok(!stripAnsi(env.render(160).join("\n")).includes("changed status"));
   env.host.shutdown();
 });
 

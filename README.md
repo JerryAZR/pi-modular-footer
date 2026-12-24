@@ -23,7 +23,7 @@ Keyboard interaction: while the composer is focused, Alt+Down enters footer focu
 
 Widget ordering is not a contract: pi may load extensions in any order, the host renders widgets in registration order, and providers must not rely on relative placement or extension load order. Registrations may declare an optional semantic `key`; collisions on `id` or `key` are rejected unless `override: true` is set.
 
-The host registers default keyed flow widgets in order: `cwd`, `git` (`⎇` branch plus dirty/conflict/ahead/behind state), `model` (model id with thinking level, colored with Pi's thinking-level palette), and `context` (10-cell `━` progress line + percentage + used/cap tokens, green/yellow/red thresholds). Providers can replace any default by claiming the same `key` with `override: true`.
+The host registers default keyed flow widgets in order: `cwd`, `git` (`⎇` branch plus dirty/conflict/ahead/behind state), `model` (model id with thinking level, colored with Pi's thinking-level palette), and `context` (10-cell `━` progress line + percentage + used/cap tokens, green/yellow/red thresholds). A final dedicated `statuses` row bridges extension statuses set via `ctx.ui.setStatus()` (sorted by key, whitespace-sanitized, hidden when empty). Providers can replace any default by claiming the same `key` with `override: true`.
 
 ## Docs
 
@@ -59,6 +59,7 @@ export default function (pi: ExtensionAPI) {
 See `examples/` for small standalone demos, one per usage:
 
 - `pi -e examples/status-widget.ts` — minimal non-focusable flow status widget
+- `pi -e ./index.ts -e examples/status-agent.ts -e examples/status-tools.ts -e examples/status-ticker.ts` — several extensions using `ctx.ui.setStatus()` rendered by the default `statuses` row
 - `pi -e examples/print-buttons.ts` — focusable flow buttons with default bold focus visual
 - `pi -e examples/flow-list.ts` — prebuilt flow list template with ▷/▶ marker selection and edge fallthrough
 - `pi -e examples/responsive-grid.ts` — prebuilt tree-grid template reflowing equal-width cells on `width-changed`

@@ -339,10 +339,18 @@ export class FooterHost {
     if (!this.defaultsEnabled || !this.ctx) return;
     const theme = this.ctx.ui?.theme ?? this.theme;
     const branch = this.footerData?.getGitBranch?.();
+    const extensionStatuses = this.footerData?.getExtensionStatuses?.();
     let changed = false;
     for (const definition of DEFAULT_WIDGETS) {
       const content = theme
-        ? renderDefaultWidget(definition.key, theme, this.ctx, branch, this.gitStatus)
+        ? renderDefaultWidget(
+            definition.key,
+            theme,
+            this.ctx,
+            branch,
+            this.gitStatus,
+            extensionStatuses,
+          )
         : [];
       if (this.upsertDefaultWidget(definition, content) === "changed") changed = true;
     }
@@ -354,9 +362,17 @@ export class FooterHost {
     const theme = this.ctx.ui?.theme ?? this.theme;
     if (!theme) return;
     const branch = this.footerData?.getGitBranch?.();
+    const extensionStatuses = this.footerData?.getExtensionStatuses?.();
     let changed = false;
     for (const definition of DEFAULT_WIDGETS) {
-      const content = renderDefaultWidget(definition.key, theme, this.ctx, branch, this.gitStatus);
+      const content = renderDefaultWidget(
+        definition.key,
+        theme,
+        this.ctx,
+        branch,
+        this.gitStatus,
+        extensionStatuses,
+      );
       if (this.upsertDefaultWidget(definition, content) === "changed") changed = true;
     }
     if (changed && invalidate) this.invalidate();
