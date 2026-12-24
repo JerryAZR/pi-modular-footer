@@ -41,6 +41,9 @@ function makeTheme() {
       if (code === undefined) throw new Error(`unexpected theme color: ${color}`);
       return `\x1b[38;5;${code}m${text}\x1b[39m`;
     },
+    bold(text: string) {
+      return `\x1b[1m${text}\x1b[22m`;
+    },
   };
 }
 
@@ -194,7 +197,7 @@ test("default widgets render cwd, git state, and model with thinking level color
   assert.ok(raw.includes(colored("muted", env.expectedCwd)));
   assert.ok(raw.includes(colored("muted", "main")));
   assert.ok(raw.includes(colored("dim", "context:")));
-  assert.ok(raw.includes(colored("success", "━━━━")));
+  assert.ok(raw.includes(`\x1b[1m${colored("success", "━━━━")}\x1b[22m`));
   assert.ok(raw.includes(colored("dim", "━━━━━━")));
   assert.ok(raw.includes(colored("success", "40%")));
   assert.ok(raw.includes(colored("muted", "51.2K/128K")));
@@ -255,21 +258,21 @@ test("context widget renders a progress bar with threshold colors and unknown st
 
   let line = lineAt(40);
   assert.ok(stripAnsi(line).includes("context: ━━━━━━━━━━ 40% 51.2K/128K"));
-  assert.ok(line.includes(colored("success", "━━━━")));
+  assert.ok(line.includes(`\x1b[1m${colored("success", "━━━━")}\x1b[22m`));
   assert.ok(line.includes(colored("dim", "━━━━━━")));
   assert.ok(line.includes(colored("success", "40%")));
   assert.ok(line.includes(colored("muted", "51.2K/128K")));
 
   line = lineAt(50);
   assert.ok(stripAnsi(line).includes("context: ━━━━━━━━━━ 50% 64K/128K"));
-  assert.ok(line.includes(colored("warning", "━━━━━")));
+  assert.ok(line.includes(`\x1b[1m${colored("warning", "━━━━━")}\x1b[22m`));
   assert.ok(line.includes(colored("dim", "━━━━━")));
   assert.ok(line.includes(colored("warning", "50%")));
   assert.ok(line.includes(colored("muted", "64K/128K")));
 
   line = lineAt(76);
   assert.ok(stripAnsi(line).includes("context: ━━━━━━━━━━ 76% 97.3K/128K"));
-  assert.ok(line.includes(colored("error", "━━━━━━━━")));
+  assert.ok(line.includes(`\x1b[1m${colored("error", "━━━━━━━━")}\x1b[22m`));
   assert.ok(line.includes(colored("dim", "━━")));
   assert.ok(line.includes(colored("error", "76%")));
   assert.ok(line.includes(colored("muted", "97.3K/128K")));

@@ -173,9 +173,10 @@ export function formatContextWidget(
     Math.min(CONTEXT_BAR_WIDTH, Math.round((clamped / 100) * CONTEXT_BAR_WIDTH)),
   );
   const color: ThemeColor = percent > 75 ? "error" : percent >= 50 ? "warning" : "success";
+  const filledPart =
+    filled > 0 ? theme.bold(theme.fg(color, "━".repeat(filled))) : "";
   const bar =
-    theme.fg(color, "━".repeat(filled)) +
-    theme.fg("dim", "━".repeat(CONTEXT_BAR_WIDTH - filled));
+    filledPart + theme.fg("dim", "━".repeat(CONTEXT_BAR_WIDTH - filled));
   const used = formatTokenCount(usage?.tokens ?? Number.NaN);
   const value = `${Math.round(percent)}%`;
   return [
