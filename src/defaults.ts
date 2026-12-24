@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { isAbsolute, relative, resolve, sep } from "node:path";
+import { colorToOkhsl, okhslColor, type Color } from "@earendil-works/pi-tui";
 import type { ExtensionContext, Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
 
 export type DefaultWidgetKey = "cwd" | "git" | "context" | "model";
@@ -150,6 +151,17 @@ export function formatTokenCount(count: number): string {
   return String(Math.round(count));
 }
 
+type ThresholdColor = "success" | "warning" | "error";
+
+function boostedBarColor(theme: Theme, token: ThresholdColor): Color {
+  const base = theme.colors[token];
+  const { h, s, l } = colorToOkhsl(base);
+  if (theme.appearance === "light") {
+    return okhslColor(h, Math.min(1, s + 0.2), Math.max(0.25, l - 0.14));
+  }
+  return okhslColor(h, Math.min(1, s + 0.22), Math.min(0.9, l + 0.1));
+}
+
 export function formatContextWidget(
   theme: Theme,
   usage: ContextUsageLike | undefined,
@@ -172,15 +184,18 @@ export function formatContextWidget(
     0,
     Math.min(CONTEXT_BAR_WIDTH, Math.round((clamped / 100) * CONTEXT_BAR_WIDTH)),
   );
-  const color: ThemeColor = percent > 75 ? "error" : percent >= 50 ? "warning" : "success";
+  const color: ThresholdColor = percent > 75 ? "error" : percent >= 50 ? "warning" : "success";
+  const fillColor = boostedBarColor(theme, color);
   const filledPart =
-    filled > 0 ? theme.bold(theme.fg(color, "━".repeat(filled))) : "";
+    filled > 0
+      ? theme.style("━".repeat(filled), { fg: fillColor, bold: true })
+      : "";
   const bar =
     filledPart + theme.fg("dim", "━".repeat(CONTEXT_BAR_WIDTH - filled));
   const used = formatTokenCount(usage?.tokens ?? Number.NaN);
   const value = `${Math.round(percent)}%`;
   return [
-    `${label} ${bar} ${theme.fg(color, value)} ${theme.fg("muted", `${used}/${capacity}`)}`,
+    `${label} ${bar} ${theme.style(value, { fg: fillColor })} ${theme.fg("muted", `${used}/${capacity}`)}`,
   ];
 }
 

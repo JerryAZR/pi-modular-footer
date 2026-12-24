@@ -1,7 +1,13 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { homedir } from "node:os";
 import { join, resolve, sep } from "node:path";
+import {
+  colorToOkhsl,
+  colorToRgb,
+  okhslColor,
+  rgbColor,
+  type Color,
+} from "@earendil-works/pi-tui";
 import { FakeEvents, wrapEvents } from "./helpers/host-harness.ts";
 import { FooterHost } from "../src/host.ts";
 import { installModularFooter } from "../src/install.ts";
@@ -34,8 +40,16 @@ const COLOR_CODES: Record<string, number> = {
   thinkingMax: 106,
 };
 
+const BASE_COLORS: Record<"success" | "warning" | "error", Color> = {
+  success: okhslColor(159, 0.59, 0.67),
+  warning: okhslColor(83, 0.88, 0.67),
+  error: okhslColor(20, 0.72, 0.67),
+};
+
 function makeTheme() {
   return {
+    appearance: "dark" as const,
+    colors: BASE_COLORS,
     fg(color: string, text: string) {
       const code = COLOR_CODES[color];
       if (code === undefined) throw new Error(`unexpected theme color: ${color}`);
@@ -44,12 +58,46 @@ function makeTheme() {
     bold(text: string) {
       return `\x1b[1m${text}\x1b[22m`;
     },
+    style(text: string, options: { fg?: Color; bold?: boolean }) {
+      let out = text;
+      if (options.fg) {
+        const { r, g, b } = colorToRgb(options.fg);
+        out = `\x1b[38;2;${r};${g};${b}m${out}\x1b[39m`;
+      }
+      if (options.bold) out = `\x1b[1m${out}\x1b[22m`;
+      return out;
+    },
   };
 }
 
 const stripAnsi = (text: string) => text.replace(/\x1b\[[0-9;]*m/g, "");
 const colored = (color: string, text: string) =>
   `\x1b[38;5;${COLOR_CODES[color]}m${text}\x1b[39m`;
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+function findTrueColor(line: string, text: string) {
+  const match = new RegExp(
+    `\x1b\\[38;2;(\\d+);(\\d+);(\\d+)m${escapeRegExp(text)}\x1b\\[39m`,
+  ).exec(line);
+  assert.ok(match, `expected truecolor segment for ${text}`);
+  return {
+    code: `\x1b[38;2;${match[1]};${match[2]};${match[3]}m`,
+    segment: match[0],
+    r: Number(match[1]),
+    g: Number(match[2]),
+    b: Number(match[3]),
+  };
+}
+
+function expectBrightFill(line: string, text: string, token: "success" | "warning" | "error") {
+  const fill = findTrueColor(line, text);
+  assert.ok(line.includes(`\x1b[1m${fill.segment}\x1b[22m`), "filled bar should be bold");
+  const base = colorToOkhsl(BASE_COLORS[token]);
+  const actual = colorToOkhsl(rgbColor(fill.r, fill.g, fill.b));
+  assert.ok(actual.l > base.l + 0.03, `expected brighter ${token} fill (${actual.l} vs ${base.l})`);
+  assert.ok(actual.s >= base.s - 0.01, `expected saturated ${token} fill`);
+  return fill;
+}
 
 function setupDefaultHost() {
   const events = new FakeEvents();
@@ -197,9 +245,9 @@ test("default widgets render cwd, git state, and model with thinking level color
   assert.ok(raw.includes(colored("muted", env.expectedCwd)));
   assert.ok(raw.includes(colored("muted", "main")));
   assert.ok(raw.includes(colored("dim", "context:")));
-  assert.ok(raw.includes(`\x1b[1m${colored("success", "━━━━")}\x1b[22m`));
+  const fill = expectBrightFill(raw, "━━━━", "success");
   assert.ok(raw.includes(colored("dim", "━━━━━━")));
-  assert.ok(raw.includes(colored("success", "40%")));
+  assert.equal(findTrueColor(raw, "40%").code, fill.code);
   assert.ok(raw.includes(colored("muted", "51.2K/128K")));
   assert.ok(raw.includes(colored("thinkingHigh", "model-a")));
   assert.ok(raw.includes(colored("dim", " • ")));
@@ -258,34 +306,35 @@ test("context widget renders a progress bar with threshold colors and unknown st
 
   let line = lineAt(40);
   assert.ok(stripAnsi(line).includes("context: ━━━━━━━━━━ 40% 51.2K/128K"));
-  assert.ok(line.includes(`\x1b[1m${colored("success", "━━━━")}\x1b[22m`));
+  let fill = expectBrightFill(line, "━━━━", "success");
   assert.ok(line.includes(colored("dim", "━━━━━━")));
-  assert.ok(line.includes(colored("success", "40%")));
+  assert.equal(findTrueColor(line, "40%").code, fill.code);
   assert.ok(line.includes(colored("muted", "51.2K/128K")));
 
   line = lineAt(50);
   assert.ok(stripAnsi(line).includes("context: ━━━━━━━━━━ 50% 64K/128K"));
-  assert.ok(line.includes(`\x1b[1m${colored("warning", "━━━━━")}\x1b[22m`));
+  fill = expectBrightFill(line, "━━━━━", "warning");
   assert.ok(line.includes(colored("dim", "━━━━━")));
-  assert.ok(line.includes(colored("warning", "50%")));
+  assert.equal(findTrueColor(line, "50%").code, fill.code);
   assert.ok(line.includes(colored("muted", "64K/128K")));
 
   line = lineAt(76);
   assert.ok(stripAnsi(line).includes("context: ━━━━━━━━━━ 76% 97.3K/128K"));
-  assert.ok(line.includes(`\x1b[1m${colored("error", "━━━━━━━━")}\x1b[22m`));
+  fill = expectBrightFill(line, "━━━━━━━━", "error");
   assert.ok(line.includes(colored("dim", "━━")));
-  assert.ok(line.includes(colored("error", "76%")));
+  assert.equal(findTrueColor(line, "76%").code, fill.code);
   assert.ok(line.includes(colored("muted", "97.3K/128K")));
 
   const unknown = lineAt(null);
   assert.ok(stripAnsi(unknown).includes("context: ━━━━━━━━━━ ?/128K"));
   assert.ok(unknown.includes(colored("dim", "━━━━━━━━━━")));
   assert.ok(unknown.includes(colored("muted", "?/128K")));
+  assert.ok(!unknown.includes("\x1b[1m"));
 
   env.setContextUsage({ tokens: 51200, contextWindow: 128000, percent: 40 });
   env.fakePi.emit("message_end", { type: "message_end" }, env.ctx);
   line = env.render()[0]!;
-  assert.ok(line.includes(colored("success", "40%")));
+  assert.equal(findTrueColor(line, "40%").code, expectBrightFill(line, "━━━━", "success").code);
 
   env.host.shutdown();
 });
