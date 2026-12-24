@@ -235,7 +235,8 @@ Run  ↑ +2 ↓ +3
 - Cells are equal width and reflow columns/rows on `width-changed`; selection is preserved by `key`. An explicit `columns` count is capped to what fits the marker slot at the current width.
 - Unfocused cells all have blank reserved markers; focused selected cell shows `▶` plus `selectionEmphasis` (default `"bold"`).
 - All four arrows move inside the grid and decline at boundaries for host edge fallthrough; when the next row is partially filled, `Down` moves to that row's last available cell. `Space`/`Enter` activate; `Escape` declines to host exit.
-- `maxRows` caps visible item rows (excluding the header/cap line). The window scrolls minimally to keep the selected item visible, counts hidden rows above/below in the header, and only the actual final row uses `└─`. Omitted `maxRows` renders all rows. Counts and indicators are omitted when everything fits.
+- `maxRows` caps visible item rows (excluding the header/cap line). The window scrolls minimally to keep the selected item visible, counts hidden rows above/below in the header/cap, and only the actual final row uses `└─`. Omitted `maxRows` renders all rows. `maxRows` is coerced to a positive integer (fractions floor; values below 1 or non-finite values clamp to 1). Counts and indicators are omitted when everything fits.
+- When width is tight, the title is truncated/dropped before the hidden-row indicators; extremely narrow widths truncate the indicator itself.
 - Title is always useful. If `title` is omitted, the first line is a full-width cap; windowed cap lines carry hidden counts after the cap dashes:
 
 ```
@@ -243,6 +244,14 @@ Run  ↑ +2 ↓ +3
 ├─ ▶ build
 ├─   typecheck
 └─   test
+```
+
+For example, a windowed cap at width 20 with two hidden rows above:
+
+```
+┌────────────── ↑ +2
+├─   test
+└─ ▶ package
 ```
 
 ```ts
@@ -258,7 +267,7 @@ const grid = createFooterGridWidget(pi, {
   gap: 2,
   markers: { selected: "▶" }, // unselected defaults to a blank reserved slot
   selectionEmphasis: "bold",
-  maxRows: 4,               // optional vertical window; omitted = all rows
+  maxRows: 4,               // optional positive-integer window; omitted = all rows
   emptyText: "(none)",
   onSelectionChange: (task, index, ctx) => {},
   onActivate: (task, index, ctx) => {},

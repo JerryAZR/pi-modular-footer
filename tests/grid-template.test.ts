@@ -302,6 +302,13 @@ test("grid windows multi-column rows and clamps on width reflow and setItems", a
   assert.equal(lines[0], "Tasks");
   assert.ok(lines[2]?.startsWith("└─ "));
   assert.ok(lines[2]?.includes("▶ e"));
+
+  grid.setItems(["a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"]);
+  assert.equal(grid.getSelected(), "e");
+  lines = renderedLines(env.render(40));
+  assert.equal(lines.length, 3);
+  assert.equal(lines[0], "Tasks  ↓ +2");
+  assert.ok(lines[2]?.includes("▶ e"));
   await fakePi.emit("session_shutdown", {});
 });
 
@@ -331,6 +338,145 @@ test("grid cap line carries hidden counts when windowed without a title", async 
   lines = renderedLines(env.render(12));
   assert.equal(lines[0], "┌────── ↑ +2");
   assert.equal(lines[1], "└─ ▶ c");
+  await fakePi.emit("session_shutdown", {});
+});
+
+test("vertical list scrolls the window back upward", async () => {
+  const fakePi = createFakePi(new FakeEvents());
+  const env = setupExtensionHarness();
+  const items = Array.from({ length: 9 }, (_, index) => `r${index + 1}`);
+
+  const list = createVerticalListWidget(fakePi.pi, {
+    title: "Run",
+    items,
+    key: (item) => item,
+    renderItem: (item) => item,
+    maxRows: 4,
+  });
+
+  await fakePi.emit("session_start", {}, env.ctx);
+  await renderAfterWidth(env, 30);
+  assert.equal(list.selectKey("r9"), true);
+  assert.equal(renderedLines(env.render(30))[0], "Run  ↑ +5");
+
+  env.send(KEYS.altDown);
+  for (let index = 0; index < 4; index++) env.send(KEYS.up);
+  assert.equal(list.getSelected(), "r5");
+  const lines = renderedLines(env.render(30));
+  assert.equal(lines[0], "Run  ↑ +4 ↓ +1");
+  assert.equal(lines[1], "├─ ▶ r5");
+  assert.equal(lines[4], "├─   r8");
+  await fakePi.emit("session_shutdown", {});
+});
+
+test("windowed maxRows clamps invalid values and leaves larger limits unlimited in effect", async () => {
+  const cases: Array<[number, string, number]> = [
+    [0, "Run  ↓ +3", 2],
+    [-2, "Run  ↓ +3", 2],
+    [2.9, "Run  ↓ +2", 3],
+    [Number.NaN, "Run  ↓ +3", 2],
+    [Number.POSITIVE_INFINITY, "Run  ↓ +3", 2],
+    [10, "Run", 5],
+  ];
+  for (const [maxRows, expectedHeader, expectedLines] of cases) {
+    const fakePi = createFakePi(new FakeEvents());
+    const env = setupExtensionHarness();
+    createVerticalListWidget(fakePi.pi, {
+      title: "Run",
+      items: ["a", "b", "c", "d"],
+      renderItem: (item) => item,
+      maxRows,
+    });
+    await fakePi.emit("session_start", {}, env.ctx);
+    const lines = renderedLines(await renderAfterWidth(env, 30));
+    assert.equal(lines[0], expectedHeader);
+    assert.equal(lines.length, expectedLines);
+    await fakePi.emit("session_shutdown", {});
+  }
+});
+
+test("windowed header reserves indicator space and truncates at narrow widths", async () => {
+  const fakePi = createFakePi(new FakeEvents());
+  const env = setupExtensionHarness();
+
+  createVerticalListWidget(fakePi.pi, {
+    title: "LongTitle",
+    items: ["a", "b", "c"],
+    renderItem: (item) => item,
+    maxRows: 1,
+  });
+
+  await fakePi.emit("session_start", {}, env.ctx);
+  let lines = renderedLines(await renderAfterWidth(env, 8));
+  assert.equal(lines[0], "..  ↓ +2");
+  lines = renderedLines(await renderAfterWidth(env, 4));
+  assert.equal(lines[0], "↓ +2");
+  await fakePi.emit("session_shutdown", {});
+});
+
+test("windowed cap truncates to narrow width and empty state has no indicators", async () => {
+  const fakePi = createFakePi(new FakeEvents());
+  const env = setupExtensionHarness();
+
+  createVerticalListWidget(fakePi.pi, {
+    items: ["a", "b", "c"],
+    renderItem: (item) => item,
+    maxRows: 1,
+  });
+
+  await fakePi.emit("session_start", {}, env.ctx);
+  let lines = renderedLines(await renderAfterWidth(env, 6));
+  assert.equal(lines[0], "┌ ↓ +2");
+  lines = renderedLines(await renderAfterWidth(env, 3));
+  assert.equal(lines[0], "┌ .");
+  await fakePi.emit("session_shutdown", {});
+
+  const emptyPi = createFakePi(new FakeEvents());
+  const emptyEnv = setupExtensionHarness();
+  createVerticalListWidget(emptyPi.pi, {
+    title: "Run",
+    items: [],
+    renderItem: (item) => item,
+    emptyText: "(none)",
+    maxRows: 1,
+  });
+  await emptyPi.emit("session_start", {}, emptyEnv.ctx);
+  lines = renderedLines(await renderAfterWidth(emptyEnv, 20));
+  assert.deepEqual(lines, ["Run", "└─ (none)"]);
+  await emptyPi.emit("session_shutdown", {});
+});
+
+test("explicit columns combine with maxRows windowing", async () => {
+  const fakePi = createFakePi(new FakeEvents());
+  const env = setupExtensionHarness();
+
+  const grid = createFooterGridWidget(fakePi.pi, {
+    title: "Grid",
+    items: ["a", "b", "c", "d", "e", "f", "g", "h"],
+    key: (item) => item,
+    renderItem: (item) => item,
+    columns: 2,
+    maxRows: 2,
+  });
+
+  await fakePi.emit("session_start", {}, env.ctx);
+  let lines = renderedLines(await renderAfterWidth(env, 30));
+  assert.equal(lines[0], "Grid  ↓ +2");
+  assert.equal(lines.length, 3);
+
+  env.send(KEYS.altDown);
+  env.send(KEYS.down);
+  env.send(KEYS.down);
+  assert.equal(grid.getSelected(), "e");
+  lines = renderedLines(env.render(30));
+  assert.equal(lines[0], "Grid  ↑ +1 ↓ +1");
+  assert.ok(lines[2]?.includes("▶ e"));
+
+  env.send(KEYS.down);
+  lines = renderedLines(env.render(30));
+  assert.equal(lines[0], "Grid  ↑ +2");
+  assert.ok(lines[2]?.startsWith("└─ "));
+  assert.ok(lines[2]?.includes("▶ g"));
   await fakePi.emit("session_shutdown", {});
 });
 

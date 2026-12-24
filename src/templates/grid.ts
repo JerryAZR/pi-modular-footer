@@ -36,7 +36,8 @@ export type GridWidgetOptions<T> = {
   gap?: number;
   /**
    * Maximum visible item rows before windowing; omitted renders all rows.
-   * Excludes the header/cap line. Hidden row counts are shown in the header.
+   * Excludes the header/cap line. Fractional values are floored; values below 1
+   * or non-finite values clamp to 1. Hidden row counts are shown in the header/cap.
    */
   maxRows?: number;
   /** Marker glyphs; default selected "▶", unselected blank (reserved slot). */

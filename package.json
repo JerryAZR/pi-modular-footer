@@ -1,6 +1,6 @@
 {
   "name": "pi-modular-footer",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "A modular footer host for pi extensions: push-based widgets, host-managed flow layout, and event-bus registration.",
   "type": "module",
   "main": "./index.ts",

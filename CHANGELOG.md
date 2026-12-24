@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.0]
+
+- Added optional `maxRows` row-window scrolling to `createFooterGridWidget` and `createVerticalListWidget`: minimal-scroll window keeping selection visible across navigation, reflow, and `setItems`, with hidden-row counts (`↑ +N` / `↓ +M`) in the title or cap line and truthful `└─` guides.
+- Documented `maxRows` coercion and narrow-width header behavior; added windowed grid/list demos and coverage for upward scrolling, invalid limits, explicit columns, narrow widths, and empty states.
+
 ## [0.1.0]
 
 Initial release.
