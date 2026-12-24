@@ -240,10 +240,10 @@ test("default widgets render cwd, git state, and model with thinking level color
   const raw = env.render()[0]!;
   assert.equal(
     stripAnsi(raw).trimEnd(),
-    `${env.expectedCwd} │  main │ model-a • high │ context: ━━━━━━━━━━ 40% 51.2K/128K`,
+    `${env.expectedCwd} │ ⎇ main │ model-a • high │ context: ━━━━━━━━━━ 40% 51.2K/128K`,
   );
   assert.ok(raw.includes(colored("muted", env.expectedCwd)));
-  assert.ok(raw.includes(colored("muted", " main")));
+  assert.ok(raw.includes(colored("muted", "⎇ main")));
   assert.ok(raw.includes(colored("dim", "context:")));
   const fill = expectBrightFill(raw, "━━━━", "success");
   assert.ok(raw.includes(colored("dim", "━━━━━━")));
@@ -257,18 +257,18 @@ test("default widgets render cwd, git state, and model with thinking level color
 
   env.resolveGitStatus({ dirty: true, conflicted: false, ahead: 2, behind: 1 });
   const dirtyRaw = env.render()[0]!;
-  assert.ok(stripAnsi(dirtyRaw).includes(" main* ↑2 ↓1"));
-  assert.ok(dirtyRaw.includes(colored("warning", " main* ↑2 ↓1")));
+  assert.ok(stripAnsi(dirtyRaw).includes("⎇ main* ↑2 ↓1"));
+  assert.ok(dirtyRaw.includes(colored("warning", "⎇ main* ↑2 ↓1")));
 
   env.setBranch("feature");
   const branchRaw = env.render()[0]!;
-  assert.ok(stripAnsi(branchRaw).includes(" feature"));
-  assert.ok(branchRaw.includes(colored("muted", " feature")));
+  assert.ok(stripAnsi(branchRaw).includes("⎇ feature"));
+  assert.ok(branchRaw.includes(colored("muted", "⎇ feature")));
   assert.ok(env.hasPendingGitStatus());
 
   env.resolveGitStatus({ dirty: false, conflicted: false, ahead: 0, behind: 0 });
   const cleanRaw = env.render()[0]!;
-  assert.ok(cleanRaw.includes(colored("success", " feature")));
+  assert.ok(cleanRaw.includes(colored("success", "⎇ feature")));
 
   env.ctx.thinkingLevel = "medium";
   env.ctx.model = { id: "model-b", provider: "ignored-provider", reasoning: true };
@@ -507,19 +507,19 @@ test("formatGitWidget follows git color conventions", () => {
   const conflict = { dirty: true, conflicted: true, ahead: 0, behind: 0 };
 
   assert.deepEqual(formatGitWidget(theme as any, "main", clean), [
-    colored("success", " main"),
+    colored("success", "⎇ main"),
   ]);
   assert.deepEqual(formatGitWidget(theme as any, "main", dirty), [
-    colored("warning", " main*"),
+    colored("warning", "⎇ main*"),
   ]);
   assert.deepEqual(formatGitWidget(theme as any, "main", conflict), [
-    colored("error", " main!"),
+    colored("error", "⎇ main!"),
   ]);
   assert.deepEqual(formatGitWidget(theme as any, "detached", clean), [
-    colored("warning", " detached"),
+    colored("warning", "⎇ detached"),
   ]);
   assert.deepEqual(formatGitWidget(theme as any, "main", undefined), [
-    colored("muted", " main"),
+    colored("muted", "⎇ main"),
   ]);
   assert.deepEqual(formatGitWidget(theme as any, "", clean), []);
 });

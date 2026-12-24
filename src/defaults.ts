@@ -20,7 +20,7 @@ export const DEFAULT_WIDGETS: readonly DefaultWidgetDefinition[] = [
 ];
 
 const CONTEXT_BAR_WIDTH = 10;
-const GIT_BRANCH_ICON = "";
+const GIT_BRANCH_ICON = "⎇";
 
 export type ThinkingColorToken =
   | "thinkingOff"
