@@ -109,7 +109,7 @@ The host automatically registers these non-focusable default flow widgets (hidde
 | Key | Display | Styling |
 | --- | --- | --- |
 | `cwd` | Home-shortened current directory (`~/project`) | `muted` |
-| `git` | Branch name with `*` dirty, `!` conflict, and `↑n`/`↓n` ahead/behind markers | clean `success` (green), dirty/detached `warning` (yellow), conflict `error` (red), status unknown `muted` |
+| `git` | Branch glyph `` prefix and branch name, with `*` dirty, `!` conflict, and `↑n`/`↓n` ahead/behind markers | Whole entry (including icon) uses clean `success` (green), dirty/detached `warning` (yellow), conflict `error` (red), status unknown `muted` |
 | `model` | `<model-id> • <thinking-level>` (for non-reasoning models only the model id; off is `thinking off`); never includes the provider | Both parts use Pi's thinking-level palette (`thinkingOff` … `thinkingMax`), matching the editor border; bullet is `dim` |
 | `context` | `context:` label, 10-cell `━` progress line (filled portion uses a contrast-boosted threshold color — brighter/more saturated on dark themes, darker on light themes — plus bold; unfilled portion `dim`), rounded percentage, and compact used/cap tokens (e.g. `40% 51.2K/128K`); unknown usage shows an unfilled line and `?/cap` (for example after compaction); hidden without a context window | `<50%` `success` (green), `50–75%` `warning` (yellow), `>75%` `error` (red); unfilled track and label `dim`; token counts `muted` |
 

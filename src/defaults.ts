@@ -20,6 +20,7 @@ export const DEFAULT_WIDGETS: readonly DefaultWidgetDefinition[] = [
 ];
 
 const CONTEXT_BAR_WIDTH = 10;
+const GIT_BRANCH_ICON = "";
 
 export type ThinkingColorToken =
   | "thinkingOff"
@@ -234,7 +235,7 @@ export function formatGitWidget(
   else color = "muted";
 
   const marker = conflicted ? "!" : dirty ? "*" : "";
-  let text = `${branch}${marker}`;
+  let text = `${GIT_BRANCH_ICON} ${branch}${marker}`;
   if (status) {
     if (status.ahead > 0) text += ` ↑${status.ahead}`;
     if (status.behind > 0) text += ` ↓${status.behind}`;
