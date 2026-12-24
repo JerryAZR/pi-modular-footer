@@ -66,6 +66,7 @@ The split keeps layout, focus geometry, and input routing testable without TUI o
 - Layout produces `FooterWidgetBox` entries (`id`, `kind`, `x`, `y`, `width`, `height`) in **footer-local coordinates**. The host retains the latest boxes internally (via `FooterHost.getWidgetBoxes()`) and uses them for keyboard focus navigation (and, in a future slice, mouse hit-testing); box types are not part of the provider API.
 - **Ordering is not a contract.** Widgets are stored and rendered in registration order, but pi may load extensions in any order, providers may register at any time during startup, and no priority or load-order guarantee is provided. Providers must not depend on relative placement. Overriding an existing key keeps the replaced widget's slot position.
 - **Dedicated widgets are rows of one** for directional navigation.
+- Template windowing (`maxRows` on grid/vertical-list templates) is provider-local: the widget renders fewer lines and keeps its selection visible, so the host applies no clipping or height budget. A host-level footer height budget remains an open policy decision.
 
 ## Widget keys, overrides, and built-ins
 

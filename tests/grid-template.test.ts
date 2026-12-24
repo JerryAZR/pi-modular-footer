@@ -211,6 +211,129 @@ test("grid clamps explicit columns to available width", async () => {
   await fakePi.emit("session_shutdown", {});
 });
 
+test("vertical list windows rows with hidden counts in the header", async () => {
+  const fakePi = createFakePi(new FakeEvents());
+  const env = setupExtensionHarness();
+  const items = Array.from({ length: 9 }, (_, index) => `r${index + 1}`);
+
+  const list = createVerticalListWidget(fakePi.pi, {
+    title: "Run",
+    items,
+    key: (item) => item,
+    renderItem: (item) => item,
+    maxRows: 4,
+  });
+
+  await fakePi.emit("session_start", {}, env.ctx);
+  let lines = renderedLines(await renderAfterWidth(env, 30));
+  assert.equal(lines.length, 5);
+  assert.equal(lines[0], "Run  ↓ +5");
+  assert.equal(lines[1], "├─   r1");
+  assert.equal(lines[4], "├─   r4");
+
+  env.send(KEYS.altDown);
+  lines = renderedLines(env.render(30));
+  assert.equal(lines[0], "Run  ↓ +5");
+  assert.equal(lines[1], "├─ ▶ r1");
+
+  for (let index = 0; index < 4; index++) env.send(KEYS.down);
+  assert.equal(list.getSelected(), "r5");
+  lines = renderedLines(env.render(30));
+  assert.equal(lines[0], "Run  ↑ +1 ↓ +4");
+  assert.equal(lines[1], "├─   r2");
+  assert.equal(lines[4], "├─ ▶ r5");
+
+  assert.equal(list.selectKey("r9"), true);
+  lines = renderedLines(env.render(30));
+  assert.equal(lines[0], "Run  ↑ +5");
+  assert.equal(lines[1], "├─   r6");
+  assert.equal(lines[4], "└─ ▶ r9");
+
+  env.send(KEYS.escape);
+  lines = renderedLines(env.render(30));
+  assert.equal(lines[0], "Run  ↑ +5");
+  assert.equal(lines[4], "└─   r9");
+  assert.ok(lines.every((line) => !line.includes("▶")));
+  await fakePi.emit("session_shutdown", {});
+});
+
+test("grid windows multi-column rows and clamps on width reflow and setItems", async () => {
+  const fakePi = createFakePi(new FakeEvents());
+  const env = setupExtensionHarness();
+
+  const grid = createFooterGridWidget(fakePi.pi, {
+    title: "Tasks",
+    items: ["a", "b", "c", "d", "e", "f", "g", "h", "i"],
+    key: (item) => item,
+    renderItem: (item) => item,
+    minCellWidth: 8,
+    gap: 2,
+    maxRows: 2,
+  });
+
+  await fakePi.emit("session_start", {}, env.ctx);
+  let lines = renderedLines(await renderAfterWidth(env, 40));
+  assert.equal(lines.length, 3);
+  assert.equal(lines[0], "Tasks  ↓ +1");
+  assert.ok(lines[2]?.startsWith("├─   d"));
+
+  env.send(KEYS.altDown);
+  env.send(KEYS.down);
+  env.send(KEYS.down);
+  assert.equal(grid.getSelected(), "g");
+  lines = renderedLines(env.render(40));
+  assert.equal(lines[0], "Tasks  ↑ +1");
+  assert.ok(lines[2]?.includes("└─ ▶ g"));
+
+  lines = renderedLines(await renderAfterWidth(env, 20));
+  assert.equal(lines.length, 3);
+  assert.equal(lines[0], "Tasks  ↑ +5 ↓ +2");
+  assert.equal(lines[1]?.trimEnd(), "├─   f");
+  assert.equal(lines[2], "├─ ▶ g");
+
+  lines = renderedLines(await renderAfterWidth(env, 40));
+  assert.equal(lines[0], "Tasks  ↑ +1");
+  assert.ok(lines[2]?.includes("└─ ▶ g"));
+
+  grid.setItems(["a", "b", "c", "d", "e"]);
+  assert.equal(grid.getSelected(), "e");
+  lines = renderedLines(env.render(40));
+  assert.equal(lines.length, 3);
+  assert.equal(lines[0], "Tasks");
+  assert.ok(lines[2]?.startsWith("└─ "));
+  assert.ok(lines[2]?.includes("▶ e"));
+  await fakePi.emit("session_shutdown", {});
+});
+
+test("grid cap line carries hidden counts when windowed without a title", async () => {
+  const fakePi = createFakePi(new FakeEvents());
+  const env = setupExtensionHarness();
+
+  createVerticalListWidget(fakePi.pi, {
+    items: ["a", "b", "c"],
+    renderItem: (item) => item,
+    maxRows: 1,
+  });
+
+  await fakePi.emit("session_start", {}, env.ctx);
+  let lines = renderedLines(await renderAfterWidth(env, 12));
+  assert.equal(lines.length, 2);
+  assert.equal(lines[0], "┌────── ↓ +2");
+  assert.equal(lines[1], "├─   a");
+
+  env.send(KEYS.altDown);
+  env.send(KEYS.down);
+  lines = renderedLines(env.render(12));
+  assert.equal(lines[0], "┌─ ↑ +1 ↓ +1");
+  assert.equal(lines[1], "├─ ▶ b");
+
+  env.send(KEYS.down);
+  lines = renderedLines(env.render(12));
+  assert.equal(lines[0], "┌────── ↑ +2");
+  assert.equal(lines[1], "└─ ▶ c");
+  await fakePi.emit("session_shutdown", {});
+});
+
 test("vertical list template uses single-column tree layout and Up/Down navigation", async () => {
   const fakePi = createFakePi(new FakeEvents());
   const env = setupExtensionHarness();

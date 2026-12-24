@@ -90,6 +90,7 @@ See `examples/` for small standalone demos, one per usage:
 - `pi -e examples/flow-list.ts` — prebuilt flow list template with ▷/▶ marker selection and edge fallthrough
 - `pi -e examples/responsive-grid.ts` — prebuilt tree-grid template reflowing equal-width cells on `width-changed`
 - `pi -e examples/vertical-list.ts` — prebuilt single-column tree list template
+- `pi -e examples/windowed-list.ts` — vertical list template with a `maxRows` scrolling window and hidden-row counts
 - `pi -e examples/live-clock.ts` — non-focusable flow widget pushing a time update every second
 
 ## Development

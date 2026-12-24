@@ -221,12 +221,22 @@ Run
 └─   docs       release       clean
 ```
 
+With `maxRows`, long grids/lists render a minimal-scrolling row window and show hidden row counts in the header/cap:
+
+```
+Run  ↑ +2 ↓ +3
+├─   typecheck
+├─ ▶ test
+├─   package
+├─   deploy
+```
+
 - `items` is a **flat row-major list**: it is rendered left-to-right, then wrapped into rows according to the column count (it is not an array of row arrays). Selection indices, `selectIndex`, and `renderItem(item, index)` all use this flat row-major index; reflow changes the row/column mapping while `key` preserves the selected item.
 - Cells are equal width and reflow columns/rows on `width-changed`; selection is preserved by `key`. An explicit `columns` count is capped to what fits the marker slot at the current width.
 - Unfocused cells all have blank reserved markers; focused selected cell shows `▶` plus `selectionEmphasis` (default `"bold"`).
 - All four arrows move inside the grid and decline at boundaries for host edge fallthrough; when the next row is partially filled, `Down` moves to that row's last available cell. `Space`/`Enter` activate; `Escape` declines to host exit.
-- Height grows with rows (no scrolling window yet).
-- Title is always useful. If `title` is omitted, the first line is a full-width cap:
+- `maxRows` caps visible item rows (excluding the header/cap line). The window scrolls minimally to keep the selected item visible, counts hidden rows above/below in the header, and only the actual final row uses `└─`. Omitted `maxRows` renders all rows. Counts and indicators are omitted when everything fits.
+- Title is always useful. If `title` is omitted, the first line is a full-width cap; windowed cap lines carry hidden counts after the cap dashes:
 
 ```
 ┌────────────
@@ -248,6 +258,7 @@ const grid = createFooterGridWidget(pi, {
   gap: 2,
   markers: { selected: "▶" }, // unselected defaults to a blank reserved slot
   selectionEmphasis: "bold",
+  maxRows: 4,               // optional vertical window; omitted = all rows
   emptyText: "(none)",
   onSelectionChange: (task, index, ctx) => {},
   onActivate: (task, index, ctx) => {},
@@ -256,7 +267,7 @@ const grid = createFooterGridWidget(pi, {
 
 ### `createVerticalListWidget`
 
-Single-column tree list using the same template/interface as the grid (`columns: 1` internally, flat row-major `items` effectively become top-to-bottom rows). Its options omit the grid-only `columns`, `gap`, and `minCellWidth`. Use it for vertical lists; keep the dedicated wrapper even if its formatting diverges later.
+Single-column tree list using the same template/interface as the grid (`columns: 1` internally, flat row-major `items` effectively become top-to-bottom rows). Its options omit the grid-only `columns`, `gap`, and `minCellWidth`; `maxRows` windowing works the same way. Use it for vertical lists; keep the dedicated wrapper even if its formatting diverges later.
 
 ```ts
 import { createVerticalListWidget } from "pi-modular-footer/api";
@@ -488,6 +499,7 @@ Prefer `createFooterWidget` unless you need something the helper deliberately do
   - `pi -e examples/flow-list.ts`
   - `pi -e examples/responsive-grid.ts`
   - `pi -e examples/vertical-list.ts`
+  - `pi -e examples/windowed-list.ts`
   - `pi -e examples/live-clock.ts`
   - `pi -e ./index.ts -e examples/status-agent.ts -e examples/status-tools.ts -e examples/status-ticker.ts` (default `statuses` row)
 - Host diagnostics are delivered through `ctx.ui.notify` (or `console.warn` without UI) with a `[modular-footer]` prefix; collision and invalid-registration warnings are deduplicated per widget/attempt.

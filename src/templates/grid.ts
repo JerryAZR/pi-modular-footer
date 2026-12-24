@@ -34,6 +34,11 @@ export type GridWidgetOptions<T> = {
   minCellWidth?: number;
   /** Gap in columns between cells. Default 2. */
   gap?: number;
+  /**
+   * Maximum visible item rows before windowing; omitted renders all rows.
+   * Excludes the header/cap line. Hidden row counts are shown in the header.
+   */
+  maxRows?: number;
   /** Marker glyphs; default selected "▶", unselected blank (reserved slot). */
   markers?: GridMarkers;
   /** Emphasis for focused selected cell. Default "bold"; also "none" | "inverse". */
@@ -77,13 +82,15 @@ function nonNegativeInt(value: number | undefined, fallback: number): number {
  *   - Focused selected cell shows ▶ plus selectionEmphasis (default bold).
  *   - Columns are equal width and reflow on width-changed.
  *   - Arrow keys move within the grid and decline at boundaries (edge fallthrough).
- *   - Height grows with rows; scrolling is a later concern.
+ *   - With maxRows, renders a minimal-scrolling row window and shows hidden rows
+ *     in the header/cap (e.g. "Run  ↑ +2 ↓ +3"); without it all rows render.
  */
 export function createFooterGridWidget<T>(
   pi: ExtensionAPI,
   options: GridWidgetOptions<T>,
 ): GridWidgetHandle<T> {
   let width: number | undefined;
+  let windowStartRow = 0;
   const selection = createListSelection<T>({
     items: options.items,
     key: options.key,
@@ -102,6 +109,8 @@ export function createFooterGridWidget<T>(
   const unselectedMark = markers.unselected;
   const emphasis = options.selectionEmphasis ?? "bold";
   const visibleTitle = options.title?.trim() ? singleLine(options.title.trim()) : "";
+  const maxVisibleRows =
+    options.maxRows === undefined ? undefined : positiveInt(options.maxRows, 1);
 
   const usableWidth = (footerWidth: number): number =>
     Math.max(1, footerWidth - TREE_PREFIX_WIDTH);
@@ -131,17 +140,46 @@ export function createFooterGridWidget<T>(
     return Math.max(1, Math.floor((usable - totalGaps) / cols));
   };
 
+  const renderHeader = (theme: Theme, footerWidth: number, indicatorText: string): string => {
+    if (visibleTitle) {
+      if (!indicatorText) return theme.fg("muted", truncateToWidth(visibleTitle, footerWidth));
+      const indicator = truncateToWidth(indicatorText, footerWidth);
+      const indicatorWidth = visibleWidth(indicator);
+      const availableTitleWidth = footerWidth - indicatorWidth - 2;
+      if (availableTitleWidth >= 1) {
+        const title = truncateToWidth(visibleTitle, availableTitleWidth);
+        return `${theme.fg("muted", title)}  ${theme.fg("dim", indicator)}`;
+      }
+      if (indicatorWidth > 0) return theme.fg("dim", indicator);
+      return theme.fg("muted", truncateToWidth(visibleTitle, footerWidth));
+    }
+
+    if (!indicatorText) {
+      return theme.fg("dim", "┌" + "─".repeat(Math.max(0, footerWidth - 1)));
+    }
+    const indicator = truncateToWidth(indicatorText, footerWidth);
+    const indicatorWidth = visibleWidth(indicator);
+    if (indicatorWidth <= 0) {
+      return theme.fg("dim", "┌" + "─".repeat(Math.max(0, footerWidth - 1)));
+    }
+    if (footerWidth >= indicatorWidth + 2) {
+      const dashCount = footerWidth - 1 - 1 - indicatorWidth;
+      return theme.fg("dim", `┌${"─".repeat(dashCount)} ${indicator}`);
+    }
+    if (footerWidth >= 2) {
+      return theme.fg("dim", `┌ ${truncateToWidth(indicatorText, footerWidth - 2)}`);
+    }
+    return theme.fg("dim", "┌");
+  };
+
   const render = (theme: Theme, focused: boolean): string[] => {
     if (width === undefined || width <= 0) return [];
     const items = selection.getItems();
     const selectedIndex = selection.getSelectedIndex();
 
-    const header = visibleTitle
-      ? theme.fg("muted", truncateToWidth(visibleTitle, width))
-      : theme.fg("dim", "┌" + "─".repeat(Math.max(0, width - 1)));
-
     if (items.length === 0) {
       if (options.emptyText === undefined) return [];
+      const header = renderHeader(theme, width, "");
       const branch = theme.fg("dim", TREE_LAST_PREFIX);
       const emptyLabel = truncateToWidth(
         singleLine(options.emptyText),
@@ -154,9 +192,26 @@ export function createFooterGridWidget<T>(
     const cellWidth = getCellWidth(cols, width);
     const labelWidth = Math.max(0, cellWidth - markerSlotWidth);
     const rowCount = Math.ceil(items.length / cols);
+    const visibleRows = maxVisibleRows === undefined ? rowCount : Math.min(rowCount, maxVisibleRows);
+    if (maxVisibleRows === undefined) {
+      windowStartRow = 0;
+    } else {
+      const selectedRow = selectedIndex >= 0 ? Math.floor(selectedIndex / cols) : 0;
+      if (selectedRow < windowStartRow) windowStartRow = selectedRow;
+      else if (selectedRow >= windowStartRow + maxVisibleRows) {
+        windowStartRow = selectedRow - maxVisibleRows + 1;
+      }
+      windowStartRow = Math.max(0, Math.min(rowCount - maxVisibleRows, windowStartRow));
+    }
+    const hiddenAbove = windowStartRow;
+    const hiddenBelow = rowCount - (windowStartRow + visibleRows);
+    const indicatorParts: string[] = [];
+    if (hiddenAbove > 0) indicatorParts.push(`↑ +${hiddenAbove}`);
+    if (hiddenBelow > 0) indicatorParts.push(`↓ +${hiddenBelow}`);
+    const header = renderHeader(theme, width, indicatorParts.join(" "));
     const lines: string[] = [header];
 
-    for (let row = 0; row < rowCount; row++) {
+    for (let row = windowStartRow; row < windowStartRow + visibleRows; row++) {
       const isLastRow = row === rowCount - 1;
       const prefix = theme.fg("dim", isLastRow ? TREE_LAST_PREFIX : TREE_PREFIX);
       const cells: string[] = [];
