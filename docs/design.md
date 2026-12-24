@@ -31,7 +31,7 @@ The package is both a standalone extension and a library dependency:
 | `src/focus.ts` | Pure directional navigation over `FooterWidgetBox[]`: row grouping, left/right within a row, up/down between adjacent rows. |
 | `src/composer.ts` | Focused-composer detection and entry-key heuristics using public editor state. |
 | `src/client.ts` | Provider client helper: lifecycle, event filtering, default key rejection, widget subscriptions. |
-| `src/defaults.ts` | Default footer widget definitions, formatting, extension status sanitization/formatting, Pi thinking-level color mapping, and git status parsing/reading. |
+| `src/defaults.ts` | Default footer widget definitions, formatting, usage totals, extension status sanitization/formatting, Pi thinking-level color mapping, and git status parsing/reading. |
 | `src/emphasis.ts` | Width-stable ANSI bold/inverse line emphasis helpers. |
 | `src/templates/selection.ts` | Shared selection/keyed-list state and handle behavior for prebuilt list/grid templates. |
 | `src/templates/*.ts` | Prebuilt flow-list, tree-grid, and vertical-list templates. |
@@ -66,7 +66,7 @@ The split keeps layout, focus geometry, and input routing testable without TUI o
 
 ## Widget keys, overrides, and built-ins
 
-- Registration accepts an optional semantic `key` in addition to the widget `id` (e.g. `"model"`, `"cwd"`, `"git"`, `"context"`, `"statuses"`).
+- Registration accepts an optional semantic `key` in addition to the widget `id` (e.g. `"model"`, `"cwd"`, `"git"`, `"context"`, `"usage"`, `"statuses"`).
 - A registration conflicts if an existing widget has the same `id` or the same `key`.
   - Without `override: true`, the new registration is rejected with a one-time diagnostic naming the existing widget.
   - With `override: true`, conflicting widgets are replaced. When the conflicting id differs, the replacement takes the first conflicting slot so layout position is preserved.
@@ -76,8 +76,9 @@ The split keeps layout, focus geometry, and input routing testable without TUI o
   - `git`: `⎇` branch glyph prefix plus branch name and dirty (`*`), conflict (`!`), and ahead/behind (`↑n`/`↓n`) markers from `footerData.getGitBranch()` and asynchronous `git status --porcelain=v2 --branch`; clean `success`, dirty/detached `warning`, conflict `error`, unknown `muted`. Refreshed on branch changes and tool/turn/agent/bash events.
   - `model`: model id plus thinking level (`<id> • <level>`, or `thinking off`; model id alone for non-reasoning models), colored with Pi's `thinkingOff`…`thinkingMax` palette; provider prefix is omitted.
   - `context`: `context:` label, a 10-cell `━` progress line where the filled portion uses a contrast-boosted version of the threshold color (more saturated/brighter on dark themes, darker on light themes) plus bold and the unfilled remainder is `dim`, rounded percentage, and compact used/cap tokens (`250K/1M`) from `ctx.getContextUsage()` (falling back to `ctx.model.contextWindow`); green `success` below 50%, yellow `warning` from 50% through 75%, red `error` above 75%; unknown usage shows a dim unfilled line and `?/cap`; hidden without a context window. Refreshed on message/tool/turn/agent/compaction/tree/context-edit events and every render sync.
+  - `usage`: compact cumulative session totals from `ctx.sessionManager.getEntries()`: `↑input`, `↓output`, `RcacheRead`, and latest assistant prompt cache hit rate `CH99.5%`; sums usage entries, assistant/tool-result message usage, and compaction/branch-summary usage, omitting zero-valued display parts and hiding until any part is non-zero. The host caches totals by session manager + session ID + leaf ID so repeated renders do not rescan entries until the append-only session moves its leaf. `muted`.
   - `statuses`: dedicated full-width row after flow, populated from `footerData.getExtensionStatuses()` (written by `ctx.ui.setStatus()`); keys sorted alphabetically, status text sanitized like Pi (CR/LF/TAB collapse to spaces and repeated spaces collapse), ANSI styling preserved, non-empty entries joined with spaces, hidden when empty. Refreshed during every render sync because `setStatus()` triggers `requestRender()`, so no additional lifecycle event is needed.
-- Default widgets are registered in order `cwd`, `git`, `model`, `context` (flow), then `statuses` (dedicated). Registry storage is insertion-ordered, so widgets from the same extension render in registration order; cross-extension order still depends on extension load order and is not a contract.
+- Default widgets are registered in order `cwd`, `git`, `model`, `context`, `usage` (flow), then `statuses` (dedicated). Registry storage is insertion-ordered, so widgets from the same extension render in registration order; cross-extension order still depends on extension load order and is not a contract.
 - Remaining planned built-ins (session usage totals, etc.) will use the same keyed mechanism.
 
 ## Width notifications

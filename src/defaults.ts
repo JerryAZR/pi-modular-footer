@@ -1,10 +1,10 @@
 import { execFile } from "node:child_process";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { colorToOkhsl, okhslColor, type Color } from "@earendil-works/pi-tui";
-import type { ExtensionContext, Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
+import type { ExtensionContext, SessionEntry, Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
 import type { FooterWidgetKind } from "./types.ts";
 
-export type DefaultWidgetKey = "cwd" | "git" | "context" | "model" | "statuses";
+export type DefaultWidgetKey = "cwd" | "git" | "context" | "model" | "usage" | "statuses";
 
 export type DefaultWidgetDefinition = {
   key: DefaultWidgetKey;
@@ -18,6 +18,7 @@ export const DEFAULT_WIDGETS: readonly DefaultWidgetDefinition[] = [
   { key: "git", id: "modular-footer.git", label: "git state", kind: "flow" },
   { key: "model", id: "modular-footer.model", label: "model and thinking", kind: "flow" },
   { key: "context", id: "modular-footer.context", label: "context", kind: "flow" },
+  { key: "usage", id: "modular-footer.usage", label: "session usage", kind: "flow" },
   { key: "statuses", id: "modular-footer.statuses", label: "extension statuses", kind: "dedicated" },
 ];
 
@@ -260,6 +261,76 @@ export function formatStatusesWidget(
   return parts.length > 0 ? [parts.join(" ")] : [];
 }
 
+export type UsageTotals = {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  cacheHitRate?: number;
+};
+
+type UsageLike = {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+};
+
+export function computeUsageTotals(entries: readonly SessionEntry[]): UsageTotals {
+  let input = 0;
+  let output = 0;
+  let cacheRead = 0;
+  let cacheWrite = 0;
+  let latestCacheHitRate: number | undefined;
+
+  const add = (usage: UsageLike) => {
+    input += usage.input;
+    output += usage.output;
+    cacheRead += usage.cacheRead;
+    cacheWrite += usage.cacheWrite;
+  };
+
+  for (const entry of entries) {
+    if (entry.type === "usage") {
+      add(entry.usage);
+    } else if (entry.type === "message" && entry.message.role === "assistant") {
+      const usage = entry.message.usage;
+      add(usage);
+      const promptTokens = usage.input + usage.cacheRead + usage.cacheWrite;
+      latestCacheHitRate =
+        promptTokens > 0 ? (usage.cacheRead / promptTokens) * 100 : undefined;
+    } else if (
+      entry.type === "message" &&
+      entry.message.role === "toolResult" &&
+      entry.message.usage
+    ) {
+      add(entry.message.usage);
+    } else if (entry.type === "branch_summary" || entry.type === "compaction") {
+      if (entry.usage) add(entry.usage);
+    }
+  }
+
+  return { input, output, cacheRead, cacheWrite, cacheHitRate: latestCacheHitRate };
+}
+
+export function formatUsageWidget(
+  theme: Theme,
+  totals: UsageTotals | undefined,
+): string[] {
+  if (!totals) return [];
+  const parts: string[] = [];
+  if (totals.input > 0) parts.push(`↑${formatTokenCount(totals.input)}`);
+  if (totals.output > 0) parts.push(`↓${formatTokenCount(totals.output)}`);
+  if (totals.cacheRead > 0) parts.push(`R${formatTokenCount(totals.cacheRead)}`);
+  if (
+    (totals.cacheRead > 0 || totals.cacheWrite > 0) &&
+    totals.cacheHitRate !== undefined
+  ) {
+    parts.push(`CH${totals.cacheHitRate.toFixed(1)}%`);
+  }
+  return parts.length > 0 ? [theme.fg("muted", parts.join(" "))] : [];
+}
+
 export function renderDefaultWidget(
   key: DefaultWidgetKey,
   theme: Theme,
@@ -267,12 +338,15 @@ export function renderDefaultWidget(
   branch: string | null | undefined,
   gitStatus: GitStatus | undefined,
   extensionStatuses?: ReadonlyMap<string, string>,
+  usageTotals?: UsageTotals,
 ): string[] {
   switch (key) {
     case "cwd":
       return formatCwdWidget(theme, ctx.cwd);
     case "git":
       return formatGitWidget(theme, branch, gitStatus);
+    case "usage":
+      return formatUsageWidget(theme, usageTotals);
     case "statuses":
       return formatStatusesWidget(extensionStatuses);
     case "context":

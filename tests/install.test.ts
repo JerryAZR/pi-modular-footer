@@ -41,6 +41,11 @@ function makeCtx() {
   const theme = { fg: (_color: string, text: string) => text };
   const ctx: any = {
     hasUI: true,
+    sessionManager: {
+      getSessionId: () => "install-session",
+      getLeafId: () => null,
+      getEntries: () => [],
+    },
     ui: {
       notify() {},
       setFooter(factory: any) {

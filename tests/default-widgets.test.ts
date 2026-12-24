@@ -16,11 +16,13 @@ import {
   MODULAR_FOOTER_REGISTER_WIDGET,
 } from "../src/events.ts";
 import {
+  computeUsageTotals,
   formatCwdForFooter,
   formatGitWidget,
   formatModelWidget,
   formatStatusesWidget,
   formatTokenCount,
+  formatUsageWidget,
   parseGitStatus,
   thinkingColorFor,
   type GitStatus,
@@ -75,6 +77,30 @@ function makeTheme() {
 const stripAnsi = (text: string) => text.replace(/\x1b\[[0-9;]*m/g, "");
 const colored = (color: string, text: string) =>
   `\x1b[38;5;${COLOR_CODES[color]}m${text}\x1b[39m`;
+
+function usage(values: {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+}) {
+  return { ...values, totalTokens: values.input + values.output + values.cacheRead + values.cacheWrite };
+}
+
+function usageMessage(values: {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+}) {
+  return {
+    type: "message",
+    id: "usage-message",
+    parentId: null,
+    timestamp: "",
+    message: { role: "assistant", usage: usage(values) },
+  };
+}
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 function findTrueColor(line: string, text: string) {
@@ -132,6 +158,10 @@ function setupDefaultHost() {
   };
 
   let sessionName = "Work title";
+  let sessionEntries: any[] = [];
+  let leafId: string | null = null;
+  let leafCounter = 0;
+  let getEntriesCalls = 0;
   // Mirrors Pi's FooterDataProvider: methods use `this`, so calling an extracted
   // callback without its receiver must fail.
   class FakeFooterData {
@@ -172,6 +202,12 @@ function setupDefaultHost() {
     cwd,
     sessionManager: {
       getSessionName: () => sessionName,
+      getSessionId: () => "session-1",
+      getLeafId: () => leafId,
+      getEntries: () => {
+        getEntriesCalls++;
+        return sessionEntries;
+      },
     },
     model,
     getContextUsage: () => contextUsage,
@@ -215,6 +251,13 @@ function setupDefaultHost() {
     expectedCwd: formatCwdForFooter(cwd, home),
     setSessionName(name: string) {
       sessionName = name;
+    },
+    setEntries(entries: any[]) {
+      sessionEntries = entries;
+      leafId = `leaf-${++leafCounter}`;
+    },
+    usageReads() {
+      return getEntriesCalls;
     },
     setBranch(next: string | null) {
       footerData.branch = next;
@@ -382,7 +425,12 @@ test("installModularFooter enables default widgets", () => {
   const ctx: any = {
     hasUI: true,
     cwd,
-    sessionManager: { getSessionName: () => "Installed title" },
+    sessionManager: {
+      getSessionName: () => "Installed title",
+      getSessionId: () => "installed-session",
+      getLeafId: () => null,
+      getEntries: () => [],
+    },
     model: { id: "installed-model", provider: "ignored", reasoning: true },
     thinkingLevel: "low",
     ui: {
@@ -515,6 +563,89 @@ test("provider can override the statuses default by key", () => {
   env.ctx.ui.setStatus("alpha", "changed status");
   assert.ok(!stripAnsi(env.render(160).join("\n")).includes("changed status"));
   env.host.shutdown();
+});
+
+test("usage widget renders cumulative tokens and latest cache hit rate", () => {
+  const env = setupDefaultHost();
+  assert.ok(!stripAnsi(env.render(160)[0]!).includes("↑"));
+
+  env.setEntries([
+    usageMessage({ input: 750000, output: 200000, cacheRead: 0, cacheWrite: 0 }),
+    usageMessage({ input: 350000, output: 438000, cacheRead: 69000000, cacheWrite: 0 }),
+  ]);
+  const line = env.render(160)[0]!;
+  assert.ok(stripAnsi(line).includes("↑1.1M ↓638K R69M CH99.5%"));
+  assert.ok(line.includes(colored("muted", "↑1.1M ↓638K R69M CH99.5%")));
+
+  const reads = env.usageReads();
+  env.render(160);
+  assert.equal(env.usageReads(), reads);
+
+  env.setEntries([
+    usageMessage({ input: 750000, output: 200000, cacheRead: 0, cacheWrite: 0 }),
+    usageMessage({ input: 350000, output: 438000, cacheRead: 69000000, cacheWrite: 0 }),
+    usageMessage({ input: 1000, output: 250, cacheRead: 0, cacheWrite: 0 }),
+  ]);
+  const updated = stripAnsi(env.render(160)[0]!);
+  assert.ok(updated.includes("↑1.1M ↓638K R69M CH0.0%"));
+
+  env.host.shutdown();
+});
+
+test("computeUsageTotals sums entry sources and formatUsageWidget formats conditional parts", () => {
+  const totals = computeUsageTotals([
+    { type: "usage", usage: usage({ input: 25, output: 5, cacheRead: 10, cacheWrite: 2 }) } as any,
+    {
+      type: "message",
+      message: { role: "toolResult", usage: usage({ input: 50, output: 10, cacheRead: 0, cacheWrite: 0 }) },
+    } as any,
+    {
+      type: "message",
+      message: { role: "assistant", usage: usage({ input: 100, output: 20, cacheRead: 0, cacheWrite: 0 }) },
+    } as any,
+    { type: "compaction", usage: usage({ input: 5, output: 2, cacheRead: 3, cacheWrite: 1 }) } as any,
+    { type: "branch_summary", usage: usage({ input: 1, output: 1, cacheRead: 0, cacheWrite: 0 }) } as any,
+  ]);
+  assert.deepEqual(totals, {
+    input: 181,
+    output: 38,
+    cacheRead: 13,
+    cacheWrite: 3,
+    cacheHitRate: 0,
+  });
+
+  const theme = makeTheme();
+  assert.deepEqual(
+    formatUsageWidget(theme as any, {
+      input: 1100000,
+      output: 638000,
+      cacheRead: 69000000,
+      cacheWrite: 0,
+      cacheHitRate: 99.5,
+    }),
+    [colored("muted", "↑1.1M ↓638K R69M CH99.5%")],
+  );
+  assert.deepEqual(
+    formatUsageWidget(theme as any, {
+      input: 1000,
+      output: 500,
+      cacheRead: 0,
+      cacheWrite: 0,
+      cacheHitRate: 0,
+    }),
+    [colored("muted", "↑1K ↓500")],
+  );
+  assert.deepEqual(formatUsageWidget(theme as any, undefined), []);
+  assert.deepEqual(
+    formatUsageWidget(theme as any, {
+      input: 0,
+      output: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      cacheHitRate: undefined,
+    }),
+    [],
+  );
 });
 
 test("formatTokenCount produces compact uppercase token counts", () => {

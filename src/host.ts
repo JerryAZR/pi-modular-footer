@@ -18,12 +18,14 @@ import {
 import { isComposerFocusEntryKey, resolveFocusedComposer, type FocusedComposer } from "./composer.ts";
 import { findDirectionalTarget, type FocusDirection } from "./focus.ts";
 import {
+  computeUsageTotals,
   DEFAULT_WIDGETS,
   readGitStatus,
   renderDefaultWidget,
   type DefaultWidgetKey,
   type GitStatus,
   type GitStatusReader,
+  type UsageTotals,
 } from "./defaults.ts";
 import { DEFAULT_SEPARATOR, layoutFooter, type LayoutWidget } from "./layout.ts";
 import { asRecord, singleLine } from "./util.ts";
@@ -94,6 +96,12 @@ export class FooterHost {
   private lifecycleUnsubscribers: Array<() => void> = [];
   private branchUnsubscribe?: () => void;
   private gitStatus?: GitStatus;
+  private usageCache?: {
+    sessionManager: ExtensionContext["sessionManager"];
+    sessionId: string;
+    leafId: string | null;
+    totals: UsageTotals;
+  };
   private gitStatusRunning = false;
   private gitStatusPending = false;
   private sessionGeneration = 0;
@@ -152,6 +160,7 @@ export class FooterHost {
     this.listening = false;
     this.sessionGeneration++;
     this.gitStatus = undefined;
+    this.usageCache = undefined;
     this.gitStatusRunning = false;
     this.gitStatusPending = false;
     this.ctx = undefined;
@@ -170,6 +179,7 @@ export class FooterHost {
     this.detachBranchWatcher();
     this.sessionGeneration++;
     this.gitStatus = undefined;
+    this.usageCache = undefined;
     this.gitStatusRunning = false;
     this.gitStatusPending = false;
     this.footerData = undefined;
@@ -221,6 +231,7 @@ export class FooterHost {
           this.detachBranchWatcher();
           this.sessionGeneration++;
           this.gitStatus = undefined;
+          this.usageCache = undefined;
           this.gitStatusRunning = false;
           this.gitStatusPending = false;
           this.tui = undefined;
@@ -253,6 +264,7 @@ export class FooterHost {
     }
     this.sessionGeneration++;
     this.gitStatus = undefined;
+    this.usageCache = undefined;
     this.gitStatusRunning = false;
     this.gitStatusPending = false;
     this.ctx = undefined;
@@ -335,11 +347,31 @@ export class FooterHost {
     return "changed";
   }
 
+  private readUsageTotals(): UsageTotals | undefined {
+    const sessionManager = this.ctx?.sessionManager;
+    if (!sessionManager) return undefined;
+    const sessionId = sessionManager.getSessionId();
+    const leafId = sessionManager.getLeafId();
+    const cached = this.usageCache;
+    if (
+      cached &&
+      cached.sessionManager === sessionManager &&
+      cached.sessionId === sessionId &&
+      cached.leafId === leafId
+    ) {
+      return cached.totals;
+    }
+    const totals = computeUsageTotals(sessionManager.getEntries());
+    this.usageCache = { sessionManager, sessionId, leafId, totals };
+    return totals;
+  }
+
   private registerDefaultWidgets(): void {
     if (!this.defaultsEnabled || !this.ctx) return;
     const theme = this.ctx.ui?.theme ?? this.theme;
     const branch = this.footerData?.getGitBranch?.();
     const extensionStatuses = this.footerData?.getExtensionStatuses?.();
+    const usageTotals = this.readUsageTotals();
     let changed = false;
     for (const definition of DEFAULT_WIDGETS) {
       const content = theme
@@ -350,6 +382,7 @@ export class FooterHost {
             branch,
             this.gitStatus,
             extensionStatuses,
+            usageTotals,
           )
         : [];
       if (this.upsertDefaultWidget(definition, content) === "changed") changed = true;
@@ -363,6 +396,7 @@ export class FooterHost {
     if (!theme) return;
     const branch = this.footerData?.getGitBranch?.();
     const extensionStatuses = this.footerData?.getExtensionStatuses?.();
+    const usageTotals = this.readUsageTotals();
     let changed = false;
     for (const definition of DEFAULT_WIDGETS) {
       const content = renderDefaultWidget(
@@ -372,6 +406,7 @@ export class FooterHost {
         branch,
         this.gitStatus,
         extensionStatuses,
+        usageTotals,
       );
       if (this.upsertDefaultWidget(definition, content) === "changed") changed = true;
     }
