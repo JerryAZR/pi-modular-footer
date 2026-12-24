@@ -79,7 +79,7 @@ The split keeps layout, focus geometry, and input routing testable without TUI o
   - `usage`: compact cumulative session totals from `ctx.sessionManager.getEntries()`: `↑input`, `↓output`, `RcacheRead`, and latest assistant prompt cache hit rate `CH99.5%`; sums usage entries, assistant/tool-result message usage, and compaction/branch-summary usage, omitting zero-valued display parts and hiding until any part is non-zero. The host caches totals by session manager + session ID + leaf ID so repeated renders do not rescan entries until the append-only session moves its leaf. `muted`.
   - `statuses`: dedicated full-width row after flow, populated from `footerData.getExtensionStatuses()` (written by `ctx.ui.setStatus()`); keys sorted alphabetically, status text sanitized like Pi (CR/LF/TAB collapse to spaces and repeated spaces collapse), ANSI styling preserved, non-empty entries joined with spaces, hidden when empty. Refreshed during every render sync because `setStatus()` triggers `requestRender()`, so no additional lifecycle event is needed.
 - Default widgets are registered in order `cwd`, `git`, `model`, `context`, `usage` (flow), then `statuses` (dedicated). Registry storage is insertion-ordered, so widgets from the same extension render in registration order; cross-extension order still depends on extension load order and is not a contract.
-- Remaining planned built-ins (session usage totals, etc.) will use the same keyed mechanism.
+- No additional default widgets are currently planned. Extension-specific state (subagents, tasks, diagnostics, etc.) belongs in widgets registered by the owning extension, or in `ctx.ui.setStatus()` text collected by the `statuses` row.
 
 ## Width notifications
 
