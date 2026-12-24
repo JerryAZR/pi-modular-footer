@@ -100,3 +100,16 @@ See `examples/` for small standalone demos, one per usage:
 npm install
 npm run check   # typecheck + tests
 ```
+
+## Publishing
+
+Pushing a `v*` tag publishes to npm automatically via `.github/workflows/publish.yml` (with npm provenance). The tag must match `package.json` (`v0.2.0` for version `0.2.0`), and the repository must have an `NPM_TOKEN` Actions secret with npm publish permission.
+
+```bash
+npm version 0.2.0 --no-git-tag-version # update package.json + lockfile
+# update CHANGELOG.md, commit, then:
+git tag v0.2.0
+git push origin main v0.2.0
+```
+
+The workflow can also be run manually from the Actions tab.
