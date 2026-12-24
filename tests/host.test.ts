@@ -1,30 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { FooterHost } from "../src/host.ts";
+import { FakeEvents } from "./helpers/host-harness.ts";
 import {
+  MODULAR_FOOTER_FOCUS_CHANGED,
+  MODULAR_FOOTER_INPUT,
   MODULAR_FOOTER_REGISTER_WIDGET,
   MODULAR_FOOTER_UNREGISTER_WIDGET,
   MODULAR_FOOTER_UPDATE_WIDGET,
   MODULAR_FOOTER_WIDTH_CHANGED,
 } from "../src/events.ts";
-
-class FakeEvents {
-  private listeners = new Map<string, Set<(data: unknown) => void>>();
-
-  on(channel: string, handler: (data: unknown) => void): () => void {
-    let set = this.listeners.get(channel);
-    if (!set) {
-      set = new Set();
-      this.listeners.set(channel, set);
-    }
-    set.add(handler);
-    return () => set!.delete(handler);
-  }
-
-  emit(channel: string, data: unknown): void {
-    for (const handler of [...(this.listeners.get(channel) ?? [])]) handler(data);
-  }
-}
 
 function setup() {
   const events = new FakeEvents();
@@ -33,14 +18,27 @@ function setup() {
   const theme = { fg: (_color: string, text: string) => text };
   let footer: { render(width: number): string[]; dispose?(): void } | undefined;
   let footerSetCalls = 0;
+  let terminalInputHandler: ((data: string) => { consume?: boolean } | undefined) | undefined;
 
   const pi: any = { events };
   const host = new FooterHost(pi);
   host.listen();
 
+  const composer = {
+    handleInput() {},
+    getText: () => "",
+    setText() {},
+    getExpandedText: () => "",
+    getLines: () => [""],
+    getCursor: () => ({ line: 0, col: 0 }),
+    isShowingAutocomplete: () => false,
+  };
   const tui: any = {
     requestRender() {
       renderRequests++;
+    },
+    getFocusedComponent() {
+      return composer;
     },
   };
   const footerData: any = { onBranchChange: () => () => {} };
@@ -54,6 +52,15 @@ function setup() {
         footerSetCalls++;
         footer = factory ? factory(tui, theme, footerData) : undefined;
       },
+      onTerminalInput(handler: (data: string) => { consume?: boolean } | undefined) {
+        terminalInputHandler = handler;
+        return () => {
+          if (terminalInputHandler === handler) terminalInputHandler = undefined;
+        };
+      },
+      getEditorText() {
+        return composer.getExpandedText();
+      },
     },
   };
 
@@ -61,7 +68,11 @@ function setup() {
   return {
     events,
     host,
+    ctx,
     notifications,
+    send(data: string) {
+      return terminalInputHandler?.(data);
+    },
     get footer() {
       return footer;
     },
@@ -189,4 +200,37 @@ test("shutdown restores pi footer and clears session widgets", () => {
   env.host.shutdown();
   assert.equal(env.footer, undefined);
   assert.ok(env.footerSetCalls >= 2);
+});
+
+test("host tolerates inactive event API and stale UI cleanup failures", () => {
+  const env = setup();
+  const originalEmit = env.events.emit.bind(env.events);
+  let failEmits = false;
+  env.events.emit = (channel, data) => {
+    if (
+      failEmits &&
+      (channel === MODULAR_FOOTER_FOCUS_CHANGED || channel === MODULAR_FOOTER_INPUT)
+    ) {
+      throw new Error("inactive extension event API");
+    }
+    originalEmit(channel, data);
+  };
+
+  env.events.emit(MODULAR_FOOTER_REGISTER_WIDGET, {
+    id: "a",
+    kind: "flow",
+    content: ["A"],
+    focusable: true,
+  });
+  env.footer!.render(20);
+  failEmits = true;
+  assert.deepEqual(env.send("\x1bn"), { consume: true });
+  assert.equal(env.host.getFocusedWidgetId(), "a");
+  assert.deepEqual(env.send(" "), { consume: true });
+
+  env.ctx.ui.setFooter = () => {
+    throw new Error("stale UI context");
+  };
+  assert.doesNotThrow(() => env.host.shutdown());
+  assert.deepEqual(env.host.getWidgetBoxes(), []);
 });

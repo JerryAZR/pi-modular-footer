@@ -12,12 +12,12 @@
 - Public API entry (`pi-modular-footer/api`) exporting constants, types, `installModularFooter`, `createFooterWidget`, emphasis helpers, and templates.
 - Default keyed widgets registered by the host: flow widgets `cwd`, `git` (`⎇` branch, dirty/conflict, ahead/behind with git color conventions), `model` (model id + thinking level, no provider, colored with Pi's thinking-level palette), `context` (10-cell `━` progress line + percentage + used/cap tokens with green/yellow/red thresholds), and `usage` (cumulative `↑input ↓output RcacheRead CHhit%` from session entries, muted, hidden until non-zero), plus a dedicated `statuses` row collecting extension statuses from `ctx.ui.setStatus()` / `footerData.getExtensionStatuses()` (alphabetical by key, sanitized, ANSI preserved, hidden when empty); all overrideable with `key` + `override: true`.
 - Prebuilt templates sharing a selection core: `createFlowListWidget` (horizontal flow list with ▷/▶ marker selection plus default bold emphasis, selection retained across blur, keyed `setItems`, empty/emphasis options); `createFooterGridWidget` (dedicated equal-width tree grid with title or `┌─` cap, blank/▶ marker slots, width reflow, keyed selection, growing height, width-capped columns); `createVerticalListWidget` (single-column tree list wrapper).
-- Tests: layout, directional focus geometry, host focus/input routing, registry key/override, install claims, client helper, flow list/grid/vertical-list templates, and default widgets.
+- Tests: layout, directional focus geometry, host focus/input routing, registry key/override, install claims, client helper, flow list/grid/vertical-list templates, default widgets, public API surface, and inactive-event-API tolerance.
+- No additional built-in widgets are currently planned; extension-specific diagnostics belong in provider widgets. Demo extensions producing statuses live in `examples/status-agent.ts`, `examples/status-tools.ts`, and `examples/status-ticker.ts`.
 
 ## Planned / not wired
 
-- Mouse dispatch: hit-testing against layout boxes, coordinate retargeting, `mouse`/`unhandled-mouse` delivery (fullscreen renderer only).
-- Remaining built-in widgets (any further diagnostics); the current batch (`cwd`, `git`, `model`, `context`, `usage`, `statuses`) is implemented. Status-producing test extensions live in `examples/status-agent.ts`, `examples/status-tools.ts`, and `examples/status-ticker.ts`.
+- Mouse dispatch: hit-testing against layout boxes, coordinate retargeting, `mouse`/`unhandled-mouse` delivery (fullscreen renderer only). Mouse constants/types are not exported until implemented.
 - Fuller plain-Down heuristic (cursor at end of a typed prompt with no future history) — requires public editor history state or host-owned composer; currently only the conservative empty-composer public-state heuristic is implemented.
 - Scrolling window/max-rows option for long tree grids/lists (first version grows footer height).
 
@@ -26,4 +26,3 @@
 - Whether/when a provider/owner identity field is added to payloads for stricter isolation.
 - Whether any cross-provider ordering or priority mechanism is ever introduced (none is promised today).
 - How footer height is bounded when many widgets are registered (no height budget/overflow policy is defined yet).
-- Remaining built-in widget set and data sources beyond the first batch.

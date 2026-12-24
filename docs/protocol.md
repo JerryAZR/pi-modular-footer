@@ -2,7 +2,7 @@
 
 Runtime communication uses `pi.events` with the channel constants in `src/events.ts`. Payload types are defined in `src/types.ts` and exported from `pi-modular-footer/api`.
 
-Status note: register/update/unregister, `width-changed`, `focus-changed`, `input`, and `unhandled-input` are implemented. Mouse channels exist as typed constants and payload types but are **reserved/scaffolded** — not wired in the host yet. See [status.md](status.md).
+Status note: register/update/unregister, `width-changed`, `focus-changed`, `input`, and `unhandled-input` are implemented. Mouse channels are planned but not wired or exported yet. See [status.md](status.md).
 
 ## Provider entry points
 
@@ -151,6 +151,7 @@ const widget = createFooterWidget(pi, {
 widget.update(["new content"]); // explicit content override
 widget.refresh();                 // re-evaluate content source
 widget.setFocusable(true);        // update focusability
+widget.getContext();              // active session ctx, or undefined outside a session
 ```
 
 - Calls `installModularFooter(pi)` and generates a unique UUID `id` internally (exposed as `widget.id`); providers do not pass an id.
@@ -158,7 +159,7 @@ widget.setFocusable(true);        // update focusability
 - Focus changes re-evaluate the configured content source and push an update automatically when no explicit `update()` override is active. By default focus applies SGR bold to the focused widget's lines (width-stable, preserves colors; re-applied after embedded ANSI resets). Choose `focusEmphasis: "bold" | "inverse" | "none"` for the built-in choices (`inverse` uses SGR 7/27), or provide `focusVisual`, a pure render transform `(lines, { focused, ctx }) => lines` applied on every push, which takes precedence. Providers can also render their own focus styling based on `state.focused` (using `focusVisual: (lines) => lines` to disable automatic styling). `emphasizeLine` / `emphasizeLines` from `pi-modular-footer/api` provide ANSI-reset-aware bold/inverse formatting for custom rendering. Focus styling must not change visible width or line count.
 - `onFocus(focused, ctx)` is an optional side-effect notification called after the automatic focus update; it is not needed for styling. `update(lines)` installs an explicit base content override; focus changes still apply `focusVisual` to those lines. The override persists across session transitions until `refresh()` clears it and re-evaluates the configured `content` source with the current focus state. Calling `update()` before `session_start` holds the content for registration.
 - `onInput` defaults to rejecting all keys; return `true` to handle, `false`/`undefined` to emit `unhandled-input` synchronously. `onInput`, `onFocus`, and `onWidth` receive `ctx` as their second argument.
-- `setFocusable(boolean)` changes whether focus may land on the widget; `isFocused()` reports current footer focus.
+- `setFocusable(boolean)` changes whether focus may land on the widget; `isFocused()` reports current footer focus; `getContext()` returns the active session context (or `undefined` outside a session / after dispose).
 - `FooterWidgetContentSource`, `FooterWidgetFocusState`, `FooterWidgetFocusVisual`, and `Emphasis` are exported from `pi-modular-footer/api` alongside the helper options/handle types and `emphasizeLine`/`emphasizeLines` helpers.
 
 ## Provider checklist

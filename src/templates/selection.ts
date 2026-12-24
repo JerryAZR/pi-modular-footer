@@ -16,6 +16,8 @@ export type ListWidgetHandle<T> = {
   selectKey(key: string | number): boolean;
   /** Re-render after mutating items in place. */
   refresh(): void;
+  /** The active session context, or undefined outside an active session / after dispose. */
+  getContext(): ExtensionContext | undefined;
   dispose(): void;
 };
 
@@ -118,8 +120,6 @@ export function createListSelection<T>(options: {
 export function createListWidgetHandle<T>(
   widget: FooterWidgetHandle,
   selection: ListSelection<T>,
-  getSessionCtx: () => ExtensionContext | undefined,
-  onDispose?: () => void,
 ): ListWidgetHandle<T> {
   let focusable = selection.getItems().length > 0;
 
@@ -138,7 +138,7 @@ export function createListWidgetHandle<T>(
         widget.setFocusable(focusable);
       }
       widget.refresh();
-      if (selectionChanged) selection.notifySelectionChange(getSessionCtx());
+      if (selectionChanged) selection.notifySelectionChange(widget.getContext());
     },
     getSelected() {
       return selection.getSelected();
@@ -147,16 +147,18 @@ export function createListWidgetHandle<T>(
       return selection.getSelectedIndex();
     },
     selectIndex(index) {
-      return selection.selectIndex(index, getSessionCtx(), () => widget.refresh());
+      return selection.selectIndex(index, widget.getContext(), () => widget.refresh());
     },
     selectKey(key) {
-      return selection.selectKey(key, getSessionCtx(), () => widget.refresh());
+      return selection.selectKey(key, widget.getContext(), () => widget.refresh());
     },
     refresh() {
       widget.refresh();
     },
+    getContext() {
+      return widget.getContext();
+    },
     dispose() {
-      onDispose?.();
       widget.dispose();
     },
   };

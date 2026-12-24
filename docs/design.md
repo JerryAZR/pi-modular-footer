@@ -26,14 +26,17 @@ The package is both a standalone extension and a library dependency:
 | --- | --- |
 | `index.ts` | Standalone extension entry: calls `installModularFooter(pi)`. |
 | `src/install.ts` | Bootstrap and single-owner claim handshake over the shared event bus. |
-| `src/host.ts` | Stateful owner: widget registry/cache, lifecycle, width notifications, render callback, boxes, footer focus and input routing. |
+| `src/host.ts` | Stateful owner: widget registry/cache, lifecycle, width notifications, render callback, and delegation to internal controllers. |
+| `src/default-controller.ts` | Internal runtime for host defaults: data-source gathering, usage totals cache, git status refresh, and default-widget lifecycle event wiring. Defaults remain ordinary registry entries, not a public extension seam. |
+| `src/focus-controller.ts` | Internal footer keyboard focus/input state: focused widget, widget-first input routing, fallback navigation/Escape, focus validity, and layout-box retention. |
 | `src/layout.ts` | Pure layout: flow packing, dedicated bands, ANSI-aware measurement/truncation/padding, widget boxes. Uses TUI text utilities only (no TUI components or event bus). |
 | `src/focus.ts` | Pure directional navigation over `FooterWidgetBox[]`: row grouping, left/right within a row, up/down between adjacent rows. |
 | `src/composer.ts` | Focused-composer detection and entry-key heuristics using public editor state. |
-| `src/client.ts` | Provider client helper: lifecycle, event filtering, default key rejection, widget subscriptions. |
+| `src/client.ts` | Provider client helper: lifecycle, event filtering, default input decline, widget subscriptions, and active session context access. |
 | `src/defaults.ts` | Default footer widget definitions, formatting, usage totals, extension status sanitization/formatting, Pi thinking-level color mapping, and git status parsing/reading. |
 | `src/emphasis.ts` | Width-stable ANSI bold/inverse line emphasis helpers. |
 | `src/templates/selection.ts` | Shared selection/keyed-list state and handle behavior for prebuilt list/grid templates. |
+| `src/templates/chrome.ts` | Shared marker width normalization/padding for templates. |
 | `src/templates/*.ts` | Prebuilt flow-list, tree-grid, and vertical-list templates. |
 | `src/util.ts` | Shared internal payload/text normalization helpers. |
 | `src/events.ts` | Channel name constants. |
@@ -75,11 +78,11 @@ The split keeps layout, focus geometry, and input routing testable without TUI o
   - `cwd`: home-shortened cwd, `muted`.
   - `git`: `⎇` branch glyph prefix plus branch name and dirty (`*`), conflict (`!`), and ahead/behind (`↑n`/`↓n`) markers from `footerData.getGitBranch()` and asynchronous `git status --porcelain=v2 --branch`; clean `success`, dirty/detached `warning`, conflict `error`, unknown `muted`. Refreshed on branch changes and tool/turn/agent/bash events.
   - `model`: model id plus thinking level (`<id> • <level>`, or `thinking off`; model id alone for non-reasoning models), colored with Pi's `thinkingOff`…`thinkingMax` palette; provider prefix is omitted.
-  - `context`: `context:` label, a 10-cell `━` progress line where the filled portion uses a contrast-boosted version of the threshold color (more saturated/brighter on dark themes, darker on light themes) plus bold and the unfilled remainder is `dim`, rounded percentage, and compact used/cap tokens (`250K/1M`) from `ctx.getContextUsage()` (falling back to `ctx.model.contextWindow`); green `success` below 50%, yellow `warning` from 50% through 75%, red `error` above 75%; unknown usage shows a dim unfilled line and `?/cap`; hidden without a context window. Refreshed on message/tool/turn/agent/compaction/tree/context-edit events and every render sync.
+  - `context`: `context:` label, a 10-cell `━` progress line where the filled portion uses a contrast-boosted version of the threshold color (more saturated/brighter on dark themes, darker on light themes) plus bold and the unfilled remainder is `dim`, rounded percentage, and compact used/cap tokens (`250K/1M`) from `ctx.getContextUsage()` (falling back to `ctx.model.contextWindow`); green `success` below 50%, yellow `warning` from 50% through 75%, red `error` above 75%; unknown usage shows a dim unfilled line and `?/cap`; hidden without a context window. Refreshed on message/tool/turn/agent/compaction/tree events and every render sync.
   - `usage`: compact cumulative session totals from `ctx.sessionManager.getEntries()`: `↑input`, `↓output`, `RcacheRead`, and latest assistant prompt cache hit rate `CH99.5%`; sums usage entries, assistant/tool-result message usage, and compaction/branch-summary usage, omitting zero-valued display parts and hiding until any part is non-zero. The host caches totals by session manager + session ID + leaf ID so repeated renders do not rescan entries until the append-only session moves its leaf. `muted`.
   - `statuses`: dedicated full-width row after flow, populated from `footerData.getExtensionStatuses()` (written by `ctx.ui.setStatus()`); keys sorted alphabetically, status text sanitized like Pi (CR/LF/TAB collapse to spaces and repeated spaces collapse), ANSI styling preserved, non-empty entries joined with spaces, hidden when empty. Refreshed during every render sync because `setStatus()` triggers `requestRender()`, so no additional lifecycle event is needed.
 - Default widgets are registered in order `cwd`, `git`, `model`, `context`, `usage` (flow), then `statuses` (dedicated). Registry storage is insertion-ordered, so widgets from the same extension render in registration order; cross-extension order still depends on extension load order and is not a contract.
-- No additional default widgets are currently planned. Extension-specific state (subagents, tasks, diagnostics, etc.) belongs in widgets registered by the owning extension, or in `ctx.ui.setStatus()` text collected by the `statuses` row.
+- No additional default widgets are currently planned. Defaults are internal host registrations, not a public plugin point; extension-specific state (subagents, tasks, diagnostics, etc.) belongs in widgets registered by the owning extension, or in `ctx.ui.setStatus()` text collected by the `statuses` row.
 
 ## Width notifications
 

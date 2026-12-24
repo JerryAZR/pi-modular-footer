@@ -9,7 +9,7 @@ import {
   visibleWidth,
   type Color,
 } from "@earendil-works/pi-tui";
-import { FakeEvents, wrapEvents } from "./helpers/host-harness.ts";
+import { FakeEvents, createFakePi } from "./helpers/host-harness.ts";
 import { FooterHost } from "../src/host.ts";
 import { installModularFooter } from "../src/install.ts";
 import {
@@ -129,33 +129,11 @@ function expectBrightFill(line: string, text: string, token: "success" | "warnin
 
 function setupDefaultHost() {
   const events = new FakeEvents();
-  const handlers = new Map<string, Array<(...args: any[]) => any>>();
   const notifications: Array<[string, string]> = [];
   const theme = makeTheme();
   const home = process.env.HOME || process.env.USERPROFILE;
   const cwd = home ? join(home, "projects", "demo") : resolve("projects", "demo");
-
-  const pi: any = {
-    events: wrapEvents(events),
-    on(event: string, handler: (...args: any[]) => any) {
-      const list = handlers.get(event) ?? [];
-      list.push(handler);
-      handlers.set(event, list);
-      return () => {
-        const current = handlers.get(event);
-        if (!current) return;
-        const index = current.indexOf(handler);
-        if (index !== -1) current.splice(index, 1);
-      };
-    },
-  };
-
-  const fakePi = {
-    pi,
-    emit(event: string, ...args: any[]) {
-      for (const handler of [...(handlers.get(event) ?? [])]) handler(...args);
-    },
-  };
+  const fakePi = createFakePi(events);
 
   let sessionName = "Work title";
   let sessionEntries: any[] = [];
@@ -233,7 +211,7 @@ function setupDefaultHost() {
     },
   };
 
-  const host = new FooterHost(pi, {
+  const host = new FooterHost(fakePi.pi, {
     defaults: true,
     readGitStatus: (_cwd, callback) => {
       statusCallbacks.push(callback);
@@ -395,22 +373,8 @@ test("context widget renders a progress bar with threshold colors and unknown st
 
 test("installModularFooter enables default widgets", () => {
   const events = new FakeEvents();
-  const handlers = new Map<string, Array<(...args: any[]) => any>>();
-  const pi: any = {
-    events: wrapEvents(events),
-    on(event: string, handler: (...args: any[]) => any) {
-      const list = handlers.get(event) ?? [];
-      list.push(handler);
-      handlers.set(event, list);
-      return () => {
-        const current = handlers.get(event);
-        if (!current) return;
-        const index = current.indexOf(handler);
-        if (index !== -1) current.splice(index, 1);
-      };
-    },
-  };
-  installModularFooter(pi);
+  const fakePi = createFakePi(events);
+  installModularFooter(fakePi.pi);
 
   const theme = makeTheme();
   const home = process.env.HOME || process.env.USERPROFILE;
@@ -450,7 +414,7 @@ test("installModularFooter enables default widgets", () => {
     },
   };
 
-  for (const handler of handlers.get("session_start") ?? []) {
+  for (const handler of fakePi.handlers.get("session_start") ?? []) {
     handler({ type: "session_start", reason: "startup" }, ctx);
   }
   const line = stripAnsi(footer!.render(140)[0]!).trimEnd();
@@ -459,7 +423,7 @@ test("installModularFooter enables default widgets", () => {
   assert.ok(line.includes("installed-model • low"));
   assert.ok(!line.includes("ignored"));
 
-  for (const handler of handlers.get("session_shutdown") ?? []) {
+  for (const handler of fakePi.handlers.get("session_shutdown") ?? []) {
     handler({ type: "session_shutdown", reason: "quit" }, ctx);
   }
 });

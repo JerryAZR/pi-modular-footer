@@ -68,6 +68,7 @@ Useful handle methods:
 | --- | --- |
 | `update(lines)` | Push explicit content, overriding the `content` option across session transitions until `refresh()`. |
 | `refresh()` | Re-evaluate the configured `content` source with the current focus state and push it. |
+| `getContext()` | Current active session context, or `undefined` outside a session / after dispose. |
 | `setFocusable(boolean)` | Change whether footer focus can land on this widget (`focus-changed` exits focus if it becomes non-focusable). |
 | `isFocused()` | Whether this widget currently has footer keyboard focus. |
 | `dispose()` | Unregister and remove lifecycle listeners; the widget can never resurrect. |
@@ -167,7 +168,7 @@ Template rules:
 
 - Templates/helper generate the unique UUID `id` automatically; you never supply one.
 - Supply a diagnostic `label`, and a semantic `key` plus `override: true` only when deliberately claiming a well-known slot.
-- Supply lifecycle/context callbacks; item styling stays width-stable and boundary keys decline to the host.
+- Supply item callbacks such as `renderItem`, `key`, `onActivate`, and `onSelectionChange` (see each template's options); item styling stays width-stable and boundary keys decline to the host.
 - Call template factories during the extension factory (see lifecycle note below), not lazily mid-session.
 
 ### `createFlowListWidget`
@@ -280,19 +281,28 @@ Still custom patterns (no dedicated template yet):
 ### Status widget (non-focusable flow)
 
 ```ts
-createFooterWidget(pi, {
-  kind: "flow",
-  label: "status",
-  content: (ctx) => [ctx.ui.theme.fg("dim", statusText)],
-  // focusable defaults to false
-});
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { createFooterWidget } from "pi-modular-footer/api";
+
+export default function (pi: ExtensionAPI) {
+  const statusText = "ready";
+  createFooterWidget(pi, {
+    kind: "flow",
+    label: "status",
+    content: (ctx) => [ctx.ui.theme.fg("dim", statusText)],
+    // focusable defaults to false
+  });
+}
 ```
 
 ### Toggle button (focusable flow)
 
 ```ts
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { matchesKey } from "@earendil-works/pi-tui";
+import { createFooterWidget } from "pi-modular-footer/api";
 
+export default function (pi: ExtensionAPI) {
 let enabled = false;
 const toggle = createFooterWidget(pi, {
   kind: "flow",
@@ -308,6 +318,7 @@ const toggle = createFooterWidget(pi, {
     return true;
   },
 });
+}
 ```
 
 Default focus visual bolds the whole toggle when focused.
@@ -315,6 +326,11 @@ Default focus visual bolds the whole toggle when focused.
 ### Horizontal list (custom, without template)
 
 ```ts
+import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { matchesKey } from "@earendil-works/pi-tui";
+import { createFooterWidget, type FooterWidgetHandle } from "pi-modular-footer/api";
+
+export default function (pi: ExtensionAPI) {
 let selected = 0;
 const items = ["one", "two", "three"];
 let list!: FooterWidgetHandle;
@@ -353,11 +369,17 @@ list = createFooterWidget(pi, {
     return false;
   },
 });
+}
 ```
 
 ### Responsive dedicated grid (custom, without template)
 
 ```ts
+import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
+import { matchesKey } from "@earendil-works/pi-tui";
+import { createFooterWidget, type FooterWidgetHandle } from "pi-modular-footer/api";
+
+export default function (pi: ExtensionAPI) {
 let width: number | undefined;
 let selected = 0;
 const cells = Array.from({ length: 12 }, (_, i) => `cell ${i + 1}`);
@@ -433,6 +455,7 @@ grid = createFooterWidget(pi, {
     return false;
   },
 });
+}
 ```
 
 `renderGrid` is illustrative: in production compute per-cell visible widths with `visibleWidth`/`truncateToWidth`, handle narrow widths with a one-column fallback, and keep selection stable across reflows (for example by item id).
@@ -466,5 +489,6 @@ Prefer `createFooterWidget` unless you need something the helper deliberately do
   - `pi -e examples/responsive-grid.ts`
   - `pi -e examples/vertical-list.ts`
   - `pi -e examples/live-clock.ts`
+  - `pi -e ./index.ts -e examples/status-agent.ts -e examples/status-tools.ts -e examples/status-ticker.ts` (default `statuses` row)
 - Host diagnostics are delivered through `ctx.ui.notify` (or `console.warn` without UI) with a `[modular-footer]` prefix; collision and invalid-registration warnings are deduplicated per widget/attempt.
-- Run this package's checks with `npm run typecheck` and `npm test`.
+- Run this package's checks with `npm run check` (typecheck + tests).

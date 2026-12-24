@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "description": "A modular footer host for pi extensions: push-based widgets, host-managed flow layout, and event-bus registration.",
   "type": "module",
+  "main": "./index.ts",
+  "types": "./index.ts",
   "keywords": [
     "pi-package",
     "pi",
@@ -27,7 +29,8 @@
     "src",
     "examples",
     "docs",
-    "README.md"
+    "README.md",
+    "CHANGELOG.md"
   ],
   "exports": {
     ".": {
@@ -42,9 +45,9 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "test": "node --test tests/*.test.ts",
     "check": "npm run typecheck && npm test",
-    "prepublishOnly": "npm run check"
+    "prepack": "npm run check"
   },
   "pi": {
     "extensions": [
@@ -58,7 +61,7 @@
   "devDependencies": {
     "@earendil-works/pi-coding-agent": "^1.10.0",
     "@earendil-works/pi-tui": "^1.10.0",
-    "@types/node": "^20.0.0",
+    "@types/node": "^22.20.8",
     "typescript": "^5.4.0"
   }
 }

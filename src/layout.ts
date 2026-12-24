@@ -1,6 +1,5 @@
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import type { FooterWidgetBox, FooterWidgetKind } from "./types.ts";
-import { singleLine } from "./util.ts";
 
 export const DEFAULT_SEPARATOR = " │ ";
 
@@ -33,10 +32,6 @@ function maxLineWidth(lines: readonly string[]): number {
   return width;
 }
 
-function normalizeLines(content: readonly string[]): string[] {
-  return content.map(singleLine);
-}
-
 type FlowItem = {
   id: string;
   lines: string[];
@@ -61,7 +56,7 @@ export function layoutFooter(options: FooterLayoutOptions): FooterLayoutResult {
 
   const flowItems: FlowItem[] = [];
   for (const widget of options.flow) {
-    const widgetLines = normalizeLines(widget.content);
+    const widgetLines = widget.content;
     if (widgetLines.length === 0) continue;
     const rawWidth = maxLineWidth(widgetLines);
     if (rawWidth <= 0) continue;
@@ -131,7 +126,7 @@ export function layoutFooter(options: FooterLayoutOptions): FooterLayoutResult {
   }
 
   for (const widget of options.dedicated) {
-    const widgetLines = normalizeLines(widget.content);
+    const widgetLines = widget.content;
     if (widgetLines.length === 0) continue;
     if (maxLineWidth(widgetLines) <= 0) continue;
     const startY = lines.length;

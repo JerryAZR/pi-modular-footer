@@ -3,6 +3,7 @@ import { matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tu
 import { createFooterWidget, type FooterWidgetHandle } from "../client.ts";
 import { emphasizeLine, type Emphasis } from "../emphasis.ts";
 import { singleLine } from "../util.ts";
+import { createMarkerSet } from "./chrome.ts";
 import {
   createListSelection,
   createListWidgetHandle,
@@ -83,7 +84,6 @@ export function createFooterGridWidget<T>(
   options: GridWidgetOptions<T>,
 ): GridWidgetHandle<T> {
   let width: number | undefined;
-  let sessionCtx: ExtensionContext | undefined;
   const selection = createListSelection<T>({
     items: options.items,
     key: options.key,
@@ -96,14 +96,10 @@ export function createFooterGridWidget<T>(
       : "auto";
   const minCellWidth = positiveInt(options.minCellWidth, 12);
   const gap = nonNegativeInt(options.gap, 2);
-  const selectedMarker = singleLine(options.markers?.selected ?? "▶");
-  const unselectedMarker = singleLine(options.markers?.unselected ?? "");
-  const markerWidth = Math.max(1, visibleWidth(selectedMarker), visibleWidth(unselectedMarker));
-  const markerSlotWidth = markerWidth + 1;
-  const paddedMarker = (marker: string) =>
-    marker + " ".repeat(Math.max(0, markerWidth - visibleWidth(marker)));
-  const selectedMark = paddedMarker(selectedMarker);
-  const unselectedMark = paddedMarker(unselectedMarker);
+  const markers = createMarkerSet(options.markers, { selected: "▶", unselected: "" }, 1);
+  const markerSlotWidth = markers.width + 1;
+  const selectedMark = markers.selected;
+  const unselectedMark = markers.unselected;
   const emphasis = options.selectionEmphasis ?? "bold";
   const visibleTitle = options.title?.trim() ? singleLine(options.title.trim()) : "";
 
@@ -186,13 +182,9 @@ export function createFooterGridWidget<T>(
     label: options.label ?? (visibleTitle ? `${visibleTitle} grid` : "grid"),
     focusable: selection.getItems().length > 0,
     focusVisual: (lines) => lines,
-    content: (ctx, state) => {
-      sessionCtx = ctx;
-      return render(ctx.ui.theme, state.focused);
-    },
-    onWidth: (nextWidth, ctx) => {
+    content: (ctx, state) => render(ctx.ui.theme, state.focused),
+    onWidth: (nextWidth) => {
       width = nextWidth;
-      sessionCtx = ctx;
       widget.refresh();
     },
     onInput: (data, ctx) => {
@@ -233,9 +225,5 @@ export function createFooterGridWidget<T>(
     },
   });
 
-  const offSessionShutdown = pi.on("session_shutdown", () => {
-    sessionCtx = undefined;
-  });
-
-  return createListWidgetHandle(widget, selection, () => sessionCtx, offSessionShutdown);
+  return createListWidgetHandle(widget, selection);
 }

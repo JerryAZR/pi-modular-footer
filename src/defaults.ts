@@ -6,20 +6,77 @@ import type { FooterWidgetKind } from "./types.ts";
 
 export type DefaultWidgetKey = "cwd" | "git" | "context" | "model" | "usage" | "statuses";
 
+export type DefaultWidgetSources = {
+  ctx: ExtensionContext;
+  theme: Theme;
+  branch: string | null | undefined;
+  gitStatus: GitStatus | undefined;
+  extensionStatuses: ReadonlyMap<string, string> | undefined;
+  usageTotals: UsageTotals | undefined;
+};
+
 export type DefaultWidgetDefinition = {
   key: DefaultWidgetKey;
   id: string;
   label: string;
   kind: FooterWidgetKind;
+  render(sources: DefaultWidgetSources): string[];
 };
 
 export const DEFAULT_WIDGETS: readonly DefaultWidgetDefinition[] = [
-  { key: "cwd", id: "modular-footer.cwd", label: "cwd", kind: "flow" },
-  { key: "git", id: "modular-footer.git", label: "git state", kind: "flow" },
-  { key: "model", id: "modular-footer.model", label: "model and thinking", kind: "flow" },
-  { key: "context", id: "modular-footer.context", label: "context", kind: "flow" },
-  { key: "usage", id: "modular-footer.usage", label: "session usage", kind: "flow" },
-  { key: "statuses", id: "modular-footer.statuses", label: "extension statuses", kind: "dedicated" },
+  {
+    key: "cwd",
+    id: "modular-footer.cwd",
+    label: "cwd",
+    kind: "flow",
+    render: ({ theme, ctx }) => formatCwdWidget(theme, ctx.cwd),
+  },
+  {
+    key: "git",
+    id: "modular-footer.git",
+    label: "git state",
+    kind: "flow",
+    render: ({ theme, branch, gitStatus }) => formatGitWidget(theme, branch, gitStatus),
+  },
+  {
+    key: "model",
+    id: "modular-footer.model",
+    label: "model and thinking",
+    kind: "flow",
+    render: ({ theme, ctx }) =>
+      formatModelWidget(
+        theme,
+        ctx.model?.id,
+        ctx.thinkingLevel,
+        ctx.model?.reasoning === true,
+      ),
+  },
+  {
+    key: "context",
+    id: "modular-footer.context",
+    label: "context",
+    kind: "flow",
+    render: ({ theme, ctx }) =>
+      formatContextWidget(
+        theme,
+        typeof ctx.getContextUsage === "function" ? ctx.getContextUsage() : undefined,
+        ctx.model?.contextWindow,
+      ),
+  },
+  {
+    key: "usage",
+    id: "modular-footer.usage",
+    label: "session usage",
+    kind: "flow",
+    render: ({ theme, usageTotals }) => formatUsageWidget(theme, usageTotals),
+  },
+  {
+    key: "statuses",
+    id: "modular-footer.statuses",
+    label: "extension statuses",
+    kind: "dedicated",
+    render: ({ extensionStatuses }) => formatStatusesWidget(extensionStatuses),
+  },
 ];
 
 const CONTEXT_BAR_WIDTH = 10;
@@ -329,38 +386,4 @@ export function formatUsageWidget(
     parts.push(`CH${totals.cacheHitRate.toFixed(1)}%`);
   }
   return parts.length > 0 ? [theme.fg("muted", parts.join(" "))] : [];
-}
-
-export function renderDefaultWidget(
-  key: DefaultWidgetKey,
-  theme: Theme,
-  ctx: ExtensionContext,
-  branch: string | null | undefined,
-  gitStatus: GitStatus | undefined,
-  extensionStatuses?: ReadonlyMap<string, string>,
-  usageTotals?: UsageTotals,
-): string[] {
-  switch (key) {
-    case "cwd":
-      return formatCwdWidget(theme, ctx.cwd);
-    case "git":
-      return formatGitWidget(theme, branch, gitStatus);
-    case "usage":
-      return formatUsageWidget(theme, usageTotals);
-    case "statuses":
-      return formatStatusesWidget(extensionStatuses);
-    case "context":
-      return formatContextWidget(
-        theme,
-        typeof ctx.getContextUsage === "function" ? ctx.getContextUsage() : undefined,
-        ctx.model?.contextWindow,
-      );
-    case "model":
-      return formatModelWidget(
-        theme,
-        ctx.model?.id,
-        ctx.thinkingLevel,
-        ctx.model?.reasoning === true,
-      );
-  }
 }

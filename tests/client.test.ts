@@ -1,83 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { matchesKey, visibleWidth } from "@earendil-works/pi-tui";
-import { FakeEvents, KEYS, makeComposer, wrapEvents } from "./helpers/host-harness.ts";
+import { FakeEvents, KEYS, createFakePi, setupExtensionHarness } from "./helpers/host-harness.ts";
 import { createFooterWidget } from "../src/client.ts";
 import { MODULAR_FOOTER_REGISTER_WIDGET } from "../src/events.ts";
 
 const wait = () => new Promise<void>((resolve) => setTimeout(resolve, 5));
 
-function makeFakePi(events: FakeEvents) {
-  const handlers = new Map<string, Array<(...args: any[]) => any>>();
-  const pi: any = {
-    events: wrapEvents(events),
-    on(event: string, handler: (...args: any[]) => any) {
-      const list = handlers.get(event) ?? [];
-      list.push(handler);
-      handlers.set(event, list);
-      return () => {
-        const current = handlers.get(event);
-        if (!current) return;
-        const index = current.indexOf(handler);
-        if (index !== -1) current.splice(index, 1);
-      };
-    },
-  };
-  return {
-    pi,
-    async emit(event: string, ...args: any[]) {
-      for (const handler of [...(handlers.get(event) ?? [])]) await handler(...args);
-    },
-  };
-}
-
-function makeCtx() {
-  const composer = makeComposer();
-  const notifications: Array<[string, string]> = [];
-  let footer: any;
-  let inputHandler: ((data: string) => any) | undefined;
-  const theme = { fg: (_color: string, text: string) => text };
-  const tui = { requestRender() {}, getFocusedComponent: () => composer };
-  const ctx: any = {
-    hasUI: true,
-    ui: {
-      theme,
-      notify(message: string, type: string) {
-        notifications.push([message, type]);
-      },
-      setFooter(factory: any) {
-        footer = factory ? factory(tui, theme, { onBranchChange: () => () => {} }) : undefined;
-      },
-      onTerminalInput(handler: any) {
-        inputHandler = handler;
-        return () => {
-          if (inputHandler === handler) inputHandler = undefined;
-        };
-      },
-      getEditorText() {
-        return composer.getExpandedText();
-      },
-    },
-  };
-  return {
-    ctx,
-    notifications,
-    send(data: string) {
-      return inputHandler?.(data);
-    },
-    render(width = 80) {
-      return footer!.render(width);
-    },
-    get footer() {
-      return footer;
-    },
-  };
-}
-
 test("createFooterWidget manages lifecycle, focus, input whitelisting, and updates", async () => {
   const events = new FakeEvents();
-  const fakePi = makeFakePi(events);
-  const env = makeCtx();
+  const fakePi = createFakePi(events);
+  const env = setupExtensionHarness();
   const focusEvents: boolean[] = [];
 
   const widget = createFooterWidget(fakePi.pi, {
@@ -122,8 +55,8 @@ test("createFooterWidget manages lifecycle, focus, input whitelisting, and updat
 
 test("content receives focus state and providers can override the focus visual", async () => {
   const events = new FakeEvents();
-  const fakePi = makeFakePi(events);
-  const env = makeCtx();
+  const fakePi = createFakePi(events);
+  const env = setupExtensionHarness();
 
   createFooterWidget(fakePi.pi, {
     kind: "flow",
@@ -143,8 +76,8 @@ test("content receives focus state and providers can override the focus visual",
 
 test("default bold visual is reapplied after embedded ANSI resets", async () => {
   const events = new FakeEvents();
-  const fakePi = makeFakePi(events);
-  const env = makeCtx();
+  const fakePi = createFakePi(events);
+  const env = setupExtensionHarness();
 
   createFooterWidget(fakePi.pi, {
     kind: "flow",
@@ -163,8 +96,8 @@ test("default bold visual is reapplied after embedded ANSI resets", async () => 
 
 test("dispose unregisters cleanly, notifies focus loss, and does not resurrect", async () => {
   const events = new FakeEvents();
-  const fakePi = makeFakePi(events);
-  const env = makeCtx();
+  const fakePi = createFakePi(events);
+  const env = setupExtensionHarness();
   const focusEvents: boolean[] = [];
 
   const widget = createFooterWidget(fakePi.pi, {
@@ -197,8 +130,8 @@ test("dispose unregisters cleanly, notifies focus loss, and does not resurrect",
 
 test("focusEmphasis supports inverse or none instead of default bold", async () => {
   const inverseBus = new FakeEvents();
-  const inversePi = makeFakePi(inverseBus);
-  const inverseEnv = makeCtx();
+  const inversePi = createFakePi(inverseBus);
+  const inverseEnv = setupExtensionHarness();
   createFooterWidget(inversePi.pi, {
     kind: "flow",
     focusable: true,
@@ -214,8 +147,8 @@ test("focusEmphasis supports inverse or none instead of default bold", async () 
   await inversePi.emit("session_shutdown", {});
 
   const noneBus = new FakeEvents();
-  const nonePi = makeFakePi(noneBus);
-  const noneEnv = makeCtx();
+  const nonePi = createFakePi(noneBus);
+  const noneEnv = setupExtensionHarness();
   createFooterWidget(nonePi.pi, {
     kind: "flow",
     focusable: true,
@@ -234,8 +167,8 @@ test("focusEmphasis supports inverse or none instead of default bold", async () 
 
 test("update overrides content source until refresh; focus changes re-evaluate content", async () => {
   const events = new FakeEvents();
-  const fakePi = makeFakePi(events);
-  const env = makeCtx();
+  const fakePi = createFakePi(events);
+  const env = setupExtensionHarness();
   let calls = 0;
 
   const widget = createFooterWidget(fakePi.pi, {
@@ -270,10 +203,27 @@ test("update overrides content source until refresh; focus changes re-evaluate c
   await fakePi.emit("session_shutdown", {});
 });
 
+test("getContext exposes the active session context and clears on shutdown/dispose", async () => {
+  const events = new FakeEvents();
+  const fakePi = createFakePi(events);
+  const env = setupExtensionHarness();
+
+  const widget = createFooterWidget(fakePi.pi, { kind: "flow", content: ["ctx"] });
+  assert.equal(widget.getContext(), undefined);
+  await fakePi.emit("session_start", {}, env.ctx);
+  assert.equal(widget.getContext(), env.ctx);
+  await fakePi.emit("session_shutdown", {});
+  assert.equal(widget.getContext(), undefined);
+  await fakePi.emit("session_start", {}, env.ctx);
+  assert.equal(widget.getContext(), env.ctx);
+  widget.dispose();
+  assert.equal(widget.getContext(), undefined);
+});
+
 test("update before session_start is held and can be cleared by refresh", async () => {
   const events = new FakeEvents();
-  const fakePi = makeFakePi(events);
-  const env = makeCtx();
+  const fakePi = createFakePi(events);
+  const env = setupExtensionHarness();
   let calls = 0;
 
   const widget = createFooterWidget(fakePi.pi, {
@@ -297,8 +247,8 @@ test("update before session_start is held and can be cleared by refresh", async 
 
 test("explicit update content persists across session transitions until refresh", async () => {
   const events = new FakeEvents();
-  const fakePi = makeFakePi(events);
-  const env = makeCtx();
+  const fakePi = createFakePi(events);
+  const env = setupExtensionHarness();
   let calls = 0;
 
   const widget = createFooterWidget(fakePi.pi, {
@@ -327,8 +277,8 @@ test("explicit update content persists across session transitions until refresh"
 
 test("callbacks receive ctx; setFocusable updates focusability and isFocused tracks state", async () => {
   const events = new FakeEvents();
-  const fakePi = makeFakePi(events);
-  const env = makeCtx();
+  const fakePi = createFakePi(events);
+  const env = setupExtensionHarness();
   const callbackCtxs: unknown[] = [];
   let widthNotice: { width: number; ctx: unknown } | undefined;
 
@@ -372,9 +322,9 @@ test("callbacks receive ctx; setFocusable updates focusability and isFocused tra
 
 test("multiple providers with distinct event wrappers share one host", async () => {
   const events = new FakeEvents();
-  const piA = makeFakePi(events);
-  const piB = makeFakePi(events);
-  const env = makeCtx();
+  const piA = createFakePi(events);
+  const piB = createFakePi(events);
+  const env = setupExtensionHarness();
 
   const widgetA = createFooterWidget(piA.pi, { kind: "flow", content: ["A"] });
   const widgetB = createFooterWidget(piB.pi, { kind: "flow", content: ["B"] });
@@ -392,10 +342,33 @@ test("multiple providers with distinct event wrappers share one host", async () 
   await piB.emit("session_shutdown", {});
 });
 
+test("client tolerates an inactive event API during update and teardown", async () => {
+  const events = new FakeEvents();
+  const fakePi = createFakePi(events);
+  const env = setupExtensionHarness();
+  const widget = createFooterWidget(fakePi.pi, {
+    kind: "flow",
+    focusable: true,
+    content: ["A"],
+  });
+  await fakePi.emit("session_start", {}, env.ctx);
+
+  fakePi.pi.events = {
+    on: () => () => {},
+    emit() {
+      throw new Error("inactive extension event API");
+    },
+  };
+  assert.doesNotThrow(() => widget.update(["B"]));
+  assert.doesNotThrow(() => widget.setFocusable(false));
+  assert.doesNotThrow(() => widget.dispose());
+  assert.equal(widget.getContext(), undefined);
+});
+
 test("duplicate session_start does not re-register or warn", async () => {
   const events = new FakeEvents();
-  const fakePi = makeFakePi(events);
-  const env = makeCtx();
+  const fakePi = createFakePi(events);
+  const env = setupExtensionHarness();
 
   createFooterWidget(fakePi.pi, { kind: "flow", content: ["dup"] });
   await fakePi.emit("session_start", {}, env.ctx);

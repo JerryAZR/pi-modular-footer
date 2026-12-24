@@ -9,3 +9,17 @@ export function asRecord(value: unknown): Record<string, unknown> | undefined {
     ? (value as Record<string, unknown>)
     : undefined;
 }
+
+export type EventEmitterLike = {
+  emit(channel: string, payload: unknown): void;
+};
+
+/** Emit without letting an inactive/stale extension event API break the caller. */
+export function tryEmit(events: EventEmitterLike, channel: string, payload: unknown): boolean {
+  try {
+    events.emit(channel, payload);
+    return true;
+  } catch {
+    return false;
+  }
+}

@@ -10,6 +10,32 @@ This package is that one shared owner. Other extensions register **widgets** ove
 
 Origin use case: a subagents extension shows active subagents as a navigable list in the footer and, on selection, opens that subagent's transcript. The subagent extension implements the transcript view; the footer host provides the shared list surface and interaction routing without displacing the footers of other extensions.
 
+## Install / use
+
+Requires Node.js `>=22.19.0`.
+
+**Standalone extension** — install it so pi loads the host and its default widgets:
+
+```bash
+pi install npm:pi-modular-footer
+# or from git:
+pi install git:github.com/JerryAZR/pi-modular-footer
+```
+
+From a local clone, run it one-off with `pi -e ./index.ts`.
+
+**Library dependency for providers** — depend on the package and import the provider API:
+
+```bash
+npm install pi-modular-footer
+```
+
+```ts
+import { createFooterWidget } from "pi-modular-footer/api";
+```
+
+The root entry (`pi-modular-footer` / `index.ts`) is the standalone extension; `pi-modular-footer/api` (`src/api.ts`) is the library surface for provider extensions.
+
 ## Model at a glance
 
 The footer is a vertical sequence of lines:
@@ -30,7 +56,7 @@ The host registers default keyed flow widgets in order: `cwd`, `git` (`⎇` bran
 - [docs/guide.md](docs/guide.md) — provider development guide: dependency setup, id/key conventions, helper lifecycle, keyboard/focus patterns, widget templates, and custom widgets
 - [docs/design.md](docs/design.md) — architecture and design decisions (ownership, content model, layout, interaction, boundaries)
 - [docs/protocol.md](docs/protocol.md) — event channels, payload contract, and provider rules
-- [docs/status.md](docs/status.md) — what is implemented now vs. scaffolded, and open policy decisions
+- [docs/status.md](docs/status.md) — what is implemented now vs. planned/not wired, and open policy decisions
 
 ## Example provider
 
@@ -70,6 +96,5 @@ See `examples/` for small standalone demos, one per usage:
 
 ```bash
 npm install
-npm run typecheck
-npm test
+npm run check   # typecheck + tests
 ```

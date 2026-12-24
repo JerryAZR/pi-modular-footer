@@ -1,5 +1,3 @@
-import type { TuiMouseEvent } from "@earendil-works/pi-tui";
-
 /** Flow widgets pack into host-maintained lines; dedicated widgets get their own full-width band. */
 export type FooterWidgetKind = "flow" | "dedicated";
 
@@ -49,22 +47,9 @@ export type FooterInputEvent = {
   token: number;
 };
 
-export type FooterMouseEvent = {
-  id: string;
-  /** Coordinates are local to the widget's rendered box. */
-  event: TuiMouseEvent;
-  token: number;
-};
-
 export type FooterUnhandledInputEvent = {
   id: string;
   data: string;
-  token: number;
-};
-
-export type FooterUnhandledMouseEvent = {
-  id: string;
-  event: TuiMouseEvent;
   token: number;
 };
 

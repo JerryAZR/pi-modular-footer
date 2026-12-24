@@ -5,9 +5,7 @@ export {
   MODULAR_FOOTER_WIDTH_CHANGED,
   MODULAR_FOOTER_FOCUS_CHANGED,
   MODULAR_FOOTER_INPUT,
-  MODULAR_FOOTER_MOUSE,
   MODULAR_FOOTER_UNHANDLED_INPUT,
-  MODULAR_FOOTER_UNHANDLED_MOUSE,
 } from "./events.ts";
 
 export { installModularFooter } from "./install.ts";
@@ -53,7 +51,5 @@ export type {
   FooterWidthChangedEvent,
   FooterFocusChangedEvent,
   FooterInputEvent,
-  FooterMouseEvent,
   FooterUnhandledInputEvent,
-  FooterUnhandledMouseEvent,
 } from "./types.ts";

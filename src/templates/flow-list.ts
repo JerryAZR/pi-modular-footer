@@ -1,8 +1,9 @@
 import type { ExtensionAPI, ExtensionContext, Theme } from "@earendil-works/pi-coding-agent";
-import { matchesKey, visibleWidth } from "@earendil-works/pi-tui";
+import { matchesKey } from "@earendil-works/pi-tui";
 import { createFooterWidget, type FooterWidgetHandle } from "../client.ts";
 import { emphasizeLine, type Emphasis } from "../emphasis.ts";
 import { singleLine } from "../util.ts";
+import { createMarkerSet } from "./chrome.ts";
 import {
   createListSelection,
   createListWidgetHandle,
@@ -70,20 +71,15 @@ export function createFlowListWidget<T>(
   pi: ExtensionAPI,
   options: FlowListWidgetOptions<T>,
 ): FlowListWidgetHandle<T> {
-  let sessionCtx: ExtensionContext | undefined;
   const selection = createListSelection<T>({
     items: options.items,
     key: options.key,
     onSelectionChange: options.onSelectionChange,
   });
 
-  const selectedMarker = singleLine(options.markers?.selected ?? "▶");
-  const unselectedMarker = singleLine(options.markers?.unselected ?? "▷");
-  const markerWidth = Math.max(visibleWidth(selectedMarker), visibleWidth(unselectedMarker));
-  const paddedMarker = (marker: string) =>
-    marker + " ".repeat(Math.max(0, markerWidth - visibleWidth(marker)));
-  const selectedMark = paddedMarker(selectedMarker);
-  const unselectedMark = paddedMarker(unselectedMarker);
+  const markers = createMarkerSet(options.markers, { selected: "▶", unselected: "▷" });
+  const selectedMark = markers.selected;
+  const unselectedMark = markers.unselected;
   const emphasis = options.selectionEmphasis ?? "bold";
   const title = titleParts(options.title);
 
@@ -113,10 +109,7 @@ export function createFlowListWidget<T>(
     focusable: selection.getItems().length > 0,
     // The template owns focus/selection display via the marker swap.
     focusVisual: (lines) => lines,
-    content: (ctx, state) => {
-      sessionCtx = ctx;
-      return render(ctx.ui.theme, state.focused);
-    },
+    content: (ctx, state) => render(ctx.ui.theme, state.focused),
     onInput: (data, ctx) => {
       const items = selection.getItems();
       const selectedIndex = selection.getSelectedIndex();
@@ -140,9 +133,5 @@ export function createFlowListWidget<T>(
     },
   });
 
-  const offSessionShutdown = pi.on("session_shutdown", () => {
-    sessionCtx = undefined;
-  });
-
-  return createListWidgetHandle(widget, selection, () => sessionCtx, offSessionShutdown);
+  return createListWidgetHandle(widget, selection);
 }

@@ -1,5 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { FooterHost } from "./host.ts";
+import { asRecord } from "./util.ts";
 
 type ClaimStatus = "pending" | "active" | "stopped";
 
@@ -9,8 +10,8 @@ const CLAIM_ACK = "modular-footer:claim-ack";
 type ClaimMessage = { token: object };
 
 function asClaimMessage(value: unknown): ClaimMessage | undefined {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
-  const token = (value as { token?: unknown }).token;
+  const record = asRecord(value);
+  const token = record?.token;
   return token && typeof token === "object" ? { token } : undefined;
 }
 

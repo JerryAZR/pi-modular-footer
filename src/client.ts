@@ -12,7 +12,7 @@ import {
 import { emphasizeLines, type Emphasis } from "./emphasis.ts";
 import { installModularFooter } from "./install.ts";
 import type { FooterWidgetContent, FooterWidgetKind } from "./types.ts";
-import { asRecord } from "./util.ts";
+import { asRecord, tryEmit as tryEmitEvent } from "./util.ts";
 
 export type FooterWidgetFocusState = { focused: boolean };
 
@@ -69,6 +69,8 @@ export type FooterWidgetHandle = {
   setFocusable(focusable: boolean): void;
   /** Whether this widget currently holds footer keyboard focus. */
   isFocused(): boolean;
+  /** The active session context, or undefined outside an active session / after dispose. */
+  getContext(): ExtensionContext | undefined;
   dispose(): void;
 };
 
@@ -130,15 +132,8 @@ export function createFooterWidget(pi: ExtensionAPI, options: FooterWidgetOption
     return defaultFocusVisual(options.focusEmphasis ?? "bold", base, { focused });
   };
 
-  const tryEmit = (channel: string, payload: unknown): boolean => {
-    try {
-      pi.events.emit(channel, payload);
-      return true;
-    } catch {
-      // The extension API may already be inactive during teardown/transition.
-      return false;
-    }
-  };
+  const tryEmit = (channel: string, payload: unknown): boolean =>
+    tryEmitEvent(pi.events, channel, payload);
 
   const pushUpdate = () => {
     if (!registered || !sessionCtx) return;
@@ -268,6 +263,9 @@ export function createFooterWidget(pi: ExtensionAPI, options: FooterWidgetOption
     },
     isFocused() {
       return registered && focused;
+    },
+    getContext() {
+      return disposed ? undefined : sessionCtx;
     },
     dispose() {
       if (disposed) return;

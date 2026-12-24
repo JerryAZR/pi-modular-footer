@@ -37,6 +37,118 @@ export function wrapEvents(events: FakeEvents) {
   };
 }
 
+export function createFakePi(events: FakeEvents) {
+  const handlers = new Map<string, Array<(...args: any[]) => any>>();
+  const pi: any = {
+    events: wrapEvents(events),
+    on(event: string, handler: (...args: any[]) => any) {
+      const list = handlers.get(event) ?? [];
+      list.push(handler);
+      handlers.set(event, list);
+      return () => {
+        const current = handlers.get(event);
+        if (!current) return;
+        const index = current.indexOf(handler);
+        if (index !== -1) current.splice(index, 1);
+      };
+    },
+  };
+  return {
+    pi,
+    handlers,
+    emit(event: string, ...args: any[]) {
+      const results: unknown[] = [];
+      for (const handler of [...(handlers.get(event) ?? [])]) {
+        results.push(handler(...args));
+      }
+      return Promise.all(results).then(() => undefined);
+    },
+  };
+}
+
+export function setupExtensionHarness(
+  options: {
+    composer?: FakeComposer;
+    theme?: Partial<{
+      fg(color: string, text: string): string;
+      bg(color: string, text: string): string;
+      bold(text: string): string;
+      inverse(text: string): string;
+    }>;
+    sessionManager?: any;
+  } = {},
+) {
+  const composer = options.composer ?? makeComposer();
+  const notifications: Array<[string, string]> = [];
+  let footer:
+    | { render(width: number): string[]; invalidate?(): void; dispose?(): void }
+    | undefined;
+  let footerSetCalls = 0;
+  let inputHandler:
+    | ((data: string) => { consume?: boolean; data?: string } | undefined)
+    | undefined;
+  const theme = {
+    fg: (_color: string, text: string) => text,
+    bg: (_color: string, text: string) => text,
+    bold: (text: string) => `{${text}}`,
+    inverse: (text: string) => `[${text}]`,
+    ...options.theme,
+  };
+  const tui = { requestRender() {}, getFocusedComponent: () => composer };
+  const footerData = {
+    onBranchChange: () => () => {},
+    getGitBranch: () => null,
+    getExtensionStatuses: () => new Map<string, string>(),
+    getAvailableProviderCount: () => 1,
+  };
+  const ctx: any = {
+    hasUI: true,
+    sessionManager: options.sessionManager ?? {
+      getSessionName: () => undefined,
+      getSessionId: () => "test-session",
+      getLeafId: () => null,
+      getEntries: () => [],
+    },
+    ui: {
+      theme,
+      notify(message: string, type: string) {
+        notifications.push([message, type]);
+      },
+      setFooter(factory: any) {
+        footerSetCalls++;
+        footer = factory ? factory(tui, theme, footerData) : undefined;
+      },
+      onTerminalInput(handler: any) {
+        inputHandler = handler;
+        return () => {
+          if (inputHandler === handler) inputHandler = undefined;
+        };
+      },
+      getEditorText() {
+        return composer.getExpandedText();
+      },
+    },
+  };
+  return {
+    ctx,
+    composer,
+    theme,
+    notifications,
+    send(data: string) {
+      return inputHandler?.(data);
+    },
+    render(width = 100) {
+      return footer!.render(width);
+    },
+    get footer() {
+      return footer;
+    },
+    get footerSetCalls() {
+      return footerSetCalls;
+    },
+  };
+}
+
 export type FakeComposer = {
   handleInput(data: string): void;
   getText(): string;
@@ -153,7 +265,7 @@ export function setupHarness(options: { composer?: FakeComposer } = {}) {
       return terminalInputHandler?.(data);
     },
     focusedWidget(): string | undefined {
-      return (host as any).focusedWidgetId;
+      return host.getFocusedWidgetId();
     },
     render(width = 80) {
       return footer!.render(width);
