@@ -499,6 +499,7 @@ Prefer `createFooterWidget` unless you need something the helper deliberately do
   - `pi -e examples/flow-list.ts`
   - `pi -e examples/responsive-grid.ts`
   - `pi -e examples/vertical-list.ts`
+  - `pi -e examples/windowed-grid.ts`
   - `pi -e examples/windowed-list.ts`
   - `pi -e examples/live-clock.ts`
   - `pi -e ./index.ts -e examples/status-agent.ts -e examples/status-tools.ts -e examples/status-ticker.ts` (default `statuses` row)
