@@ -133,9 +133,9 @@ Content is an array of pre-rendered terminal lines. The host measures ANSI-aware
 
 `createFooterWidget` applies a default focus visual: bold (SGR 1/22) on all lines of the focused widget. It is zero-width, preserves original colors, and re-applies bold after embedded ANSI resets.
 
-- Choose the built-in emphasis with `focusEmphasis: "bold" | "inverse" | "none"` (default `"bold"`; `"inverse"` uses SGR 7/27 reverse video; `"none"` disables the automatic visual).
-- Override with `focusVisual: (lines, { focused, ctx }) => lines` (`focused` can be true or false; it runs on every push and takes precedence over `focusEmphasis`).
-- Disable automatic styling with an identity function (`focusVisual: (lines) => lines`) and render your own styling from `content(ctx, { focused })`.
+- Choose the built-in emphasis with `focusEmphasis: "bold" | "inverse"` (default `"bold"`; `"inverse"` uses SGR 7/27 reverse video).
+- Override with `focusVisual: (lines, { focused, ctx }) => lines` (`focused` can be true or false; it runs on every push; when present, `focusEmphasis` is ignored).
+- Opt out of default focus theming with an identity function (`focusVisual: (lines) => lines`) and render your own styling from `content(ctx, { focused })`.
 - For custom content, `emphasizeLine(text, emphasis)` and `emphasizeLines(lines, emphasis)` are exported from `pi-modular-footer/api`; both are width-stable and re-apply the attribute after embedded SGR resets.
 - **`focusVisual` vs `onFocus`:** `focusVisual` is a pure render transform applied automatically to content before it is pushed; it changes appearance only. `onFocus` is an optional side-effect notification called after that automatic update; use it for state/effects (for example closing a preview, pausing work, or notifying an external view). Most widgets do not need `onFocus`; styling should use `focusVisual`/`content(ctx, { focused })`. Calling `refresh()`/`update()` from `onFocus` triggers another push.
 - **Focus styling must be width-stable**: zero-width ANSI style changes or fixed-width marker swaps. Do not change visible width or line count when focus moves; layout boxes are derived from content, so reflow moves navigation targets mid-focus.
@@ -144,10 +144,10 @@ Content is an array of pre-rendered terminal lines. The host measures ANSI-aware
 ## 6. Keyboard interaction conventions
 
 - While the composer is focused: `Alt+Down` enters footer focus always; plain `Down` enters only when the composer is empty and no autocomplete is open.
-- Entry focuses the first focusable rendered widget. Escape exits footer focus after the focused widget declines it. `Tab` is not a host traversal key.
+- Entry focuses the first focusable rendered widget. Escape exits footer focus after the focused widget declines it. `Up` at the topmost focusable row also exits footer focus back to the composer (the key is consumed and not forwarded). `Tab` is not a host traversal key.
 - Focus is modal over the composer while active: all keys go to the focused widget first and never leak to the composer. If TUI focus moves to an overlay/dialog, footer focus exits and input is no longer consumed. Global app keys (for example Ctrl+C) are still consumed while footer focus is active, so Escape first.
 - `onInput(data, ctx)` is synchronous. Return `true` to consume the key; return `false`/`undefined` (or omit) to decline. The helper emits `unhandled-input` synchronously and the host falls back to directional navigation or Escape exit.
-- Host fallback: `Left`/`Right` within a row; `Up`/`Down` to adjacent rows (horizontal overlap, then nearest center); `Escape` exits. Declined other keys are consumed no-ops.
+- Host fallback: `Left`/`Right` within a row; `Up`/`Down` to adjacent rows (horizontal overlap, then nearest center); `Up` with no row above exits footer focus to the composer; `Down` in the bottom row stays a consumed no-op; `Escape` exits. Declined other keys are consumed no-ops.
 - Key-release events are filtered by the host; providers only see press/repeat input.
 - Mouse is not wired yet.
 
@@ -156,7 +156,7 @@ Content is an array of pre-rendered terminal lines. The host measures ANSI-aware
 - Horizontal list (`1×N` grid in a flow widget): consume `Left`/`Right` to move selection; at the first/last item decline that direction so the host moves focus to a neighboring widget. Decline `Up`/`Down` to host row navigation.
 - Vertical list (`N×1` grid): consume `Up`/`Down`; decline at top/bottom; decline `Left`/`Right`.
 - Grid (`R×C`): consume arrows inside; decline at the corresponding boundary. Inconsistent row wrapping (e.g. Right wrapping to the next row while Left declines) is confusing; prefer explicit boundary fallthrough.
-- Activate with `Enter`/`Space` consumed by the widget. Prefer declining `Escape` at the top level so users can always leave footer focus.
+- Activate with `Enter`/`Space` consumed by the widget. Prefer declining `Escape` and top-edge `Up` so users can always leave footer focus.
 
 ## 7. Using prebuilt widget templates
 
@@ -502,7 +502,7 @@ Prefer `createFooterWidget` unless you need something the helper deliberately do
 
 ## 10. Testing and diagnostics
 
-- Run the standalone demos (Alt+Down enters focus; arrows navigate; Space/Enter prints; Escape exits):
+- Run the standalone demos (Alt+Down enters focus; arrows navigate; Up at the top returns to the composer; Space/Enter prints; Escape exits):
   - `pi -e examples/status-widget.ts`
   - `pi -e examples/print-buttons.ts`
   - `pi -e examples/flow-list.ts`

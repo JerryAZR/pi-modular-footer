@@ -95,7 +95,7 @@ The host keeps its bus listeners registered across session transitions. All bus 
 { id: string; focused: boolean }
 ```
 
-- Tells a widget it gained or lost footer focus so it can re-push focus-styled content. A widget loses focus on move, Escape, shutdown, disposal, or when it disappears/becomes non-focusable/empty. The host does not add focus chrome itself.
+- Tells a widget it gained or lost footer focus so it can re-push focus-styled content. A widget loses focus on move, Up-at-top exit, Escape, shutdown, disposal, or when it disappears/becomes non-focusable/empty. The host does not add focus chrome itself.
 
 #### `modular-footer:input` (implemented)
 
@@ -105,7 +105,7 @@ The host keeps its bus listeners registered across session transitions. All bus 
 
 - Raw terminal key data routed to the currently focused widget while footer focus is active. The footer consumes all key input while focused; nothing reaches the editor. If TUI focus moves away from the composer (for example, a widget opens an overlay/dialog), footer focus exits and input is no longer consumed.
 - The provider handles the key itself (including its own inner navigation) or declines by emitting `unhandled-input` with the same `id` and `token`, synchronously within this event.
-- After a decline, host fallback handles: Left/Right (same row; flow rows, dedicated bands are rows of one), Up/Down (adjacent row; horizontal overlap then nearest center), Escape (exit footer focus); Tab and other declined keys are consumed no-ops.
+- After a decline, host fallback handles: Left/Right (same row; flow rows, dedicated bands are rows of one), Up/Down (adjacent row; horizontal overlap then nearest center), Up when no row above exists (exit footer focus back to the composer; the key is consumed and not forwarded to the editor), Escape (exit footer focus); Tab, Down at the bottom row, and other declined keys are consumed no-ops.
 - Entry into footer focus (composer must be focused, at least one focusable rendered widget must exist): Alt+Down always; plain Down only when the composer is empty and no autocomplete menu is open. Entry selects the first focusable widget in layout order.
 
 #### `modular-footer:mouse` (planned)
@@ -137,9 +137,9 @@ const widget = createFooterWidget(pi, {
     `${ctx.ui.theme.fg("dim", "model:")} ${ctx.ui.theme.fg("accent", ctx.model?.id ?? "none")}`,
   ],
   // Optional: focusEmphasis defaults to "bold" (zero-width, keeps original colors);
-  // also supports "inverse" or "none". focusVisual, if given, overrides it.
+  // also supports "inverse". focusVisual, if given, overrides it.
   // focusEmphasis: "bold",
-  // focusVisual: (lines) => lines, // identity disables default styling
+  // focusVisual: (lines) => lines, // identity opts out of default styling
   onInput: (data, ctx) => {
     if (!matchesKey(data, "space")) return false; // reject -> host handles navigation
     // ...whitelisted key action...
@@ -156,7 +156,7 @@ widget.getContext();              // active session ctx, or undefined outside a 
 
 - Calls `installModularFooter(pi)` and generates a unique UUID `id` internally (exposed as `widget.id`); providers do not pass an id.
 - Handles `session_start` registration (resolving function content once with `ctx` and `{ focused }`), `session_shutdown` unregistration, and event filtering by `id`. `dispose()` unregisters and removes the helper's lifecycle listeners.
-- Focus changes re-evaluate the configured content source and push an update automatically when no explicit `update()` override is active. By default focus applies SGR bold to the focused widget's lines (width-stable, preserves colors; re-applied after embedded ANSI resets). Choose `focusEmphasis: "bold" | "inverse" | "none"` for the built-in choices (`inverse` uses SGR 7/27), or provide `focusVisual`, a pure render transform `(lines, { focused, ctx }) => lines` applied on every push, which takes precedence. Providers can also render their own focus styling based on `state.focused` (using `focusVisual: (lines) => lines` to disable automatic styling). `emphasizeLine` / `emphasizeLines` from `pi-modular-footer/api` provide ANSI-reset-aware bold/inverse formatting for custom rendering. Focus styling must not change visible width or line count.
+- Focus changes re-evaluate the configured content source and push an update automatically when no explicit `update()` override is active. By default focus applies SGR bold to the focused widget's lines (width-stable, preserves colors; re-applied after embedded ANSI resets). Choose `focusEmphasis: "bold" | "inverse"` for the built-in choices (`inverse` uses SGR 7/27), or provide `focusVisual`, a pure render transform `(lines, { focused, ctx }) => lines` applied on every push, which takes precedence and ignores `focusEmphasis`. Providers can also render their own focus styling based on `state.focused` (using an identity `focusVisual: (lines) => lines` to opt out of automatic styling). `emphasizeLine` / `emphasizeLines` from `pi-modular-footer/api` provide ANSI-reset-aware bold/inverse formatting for custom rendering. Focus styling must not change visible width or line count.
 - `onFocus(focused, ctx)` is an optional side-effect notification called after the automatic focus update; it is not needed for styling. `update(lines)` installs an explicit base content override; focus changes still apply `focusVisual` to those lines. The override persists across session transitions until `refresh()` clears it and re-evaluates the configured `content` source with the current focus state. Calling `update()` before `session_start` holds the content for registration.
 - `onInput` defaults to rejecting all keys; return `true` to handle, `false`/`undefined` to emit `unhandled-input` synchronously. `onInput`, `onFocus`, and `onWidth` receive `ctx` as their second argument.
 - `setFocusable(boolean)` changes whether focus may land on the widget; `isFocused()` reports current footer focus; `getContext()` returns the active session context (or `undefined` outside a session / after dispose).

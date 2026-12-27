@@ -171,7 +171,7 @@ export class FooterFocusController {
       return;
     }
     if (matchesKey(data, "up")) {
-      this.moveFocus("up");
+      if (!this.moveFocus("up")) this.leaveFocus();
       return;
     }
     if (matchesKey(data, "down")) {
@@ -180,11 +180,12 @@ export class FooterFocusController {
     }
   }
 
-  private moveFocus(direction: FocusDirection): void {
+  private moveFocus(direction: FocusDirection): boolean {
     const id = this.focusedWidgetId;
-    if (!id) return;
+    if (!id) return false;
     const target = findDirectionalTarget(this.getFocusableBoxes(), id, direction);
-    if (!target || target === id) return;
+    if (!target || target === id) return false;
     this.setFocusedWidget(target);
+    return true;
   }
 }

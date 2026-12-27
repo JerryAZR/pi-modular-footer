@@ -40,14 +40,16 @@ export type FooterWidgetOptions = {
    */
   content?: FooterWidgetContentSource;
   /**
-   * Focus emphasis used when `focusVisual` is not provided: "bold" (default),
-   * "inverse", or "none". Applied width-stably to all lines on focus.
+   * Focus emphasis used when `focusVisual` is not provided: "bold" (default)
+   * or "inverse". Applied width-stably to all lines on focus.
+   * To opt out of automatic focus theming, provide an identity `focusVisual`.
    */
-  focusEmphasis?: Emphasis;
+  focusEmphasis?: Exclude<Emphasis, "none">;
   /**
    * Custom focus visual applied to resolved content before pushing. When set,
-   * it overrides `focusEmphasis`. Defaults to bold on focus. Pass an identity
-   * function to render focus styling inside `content` yourself.
+   * `focusEmphasis` is ignored. Defaults to bold on focus. Pass an identity
+   * function to opt out of default focus theming and render focus styling
+   * inside `content` yourself.
    */
   focusVisual?: FooterWidgetFocusVisual;
   /**
@@ -75,7 +77,7 @@ export type FooterWidgetHandle = {
 };
 
 function defaultFocusVisual(
-  focusEmphasis: Emphasis,
+  focusEmphasis: Exclude<Emphasis, "none">,
   lines: FooterWidgetContent,
   state: { focused: boolean },
 ): FooterWidgetContent {
@@ -92,8 +94,9 @@ function defaultFocusVisual(
  *
  * Focus appearance defaults to bold on the focused widget's lines
  * (width-stable; keeps the provider's original colors). Providers can choose
- * `focusEmphasis: "bold" | "inverse" | "none"`, override with `focusVisual`,
- * or style via the `focused` state passed to a `content` callback.
+ * `focusEmphasis: "bold" | "inverse"`, override with `focusVisual` (which
+ * ignores `focusEmphasis`), or opt out with an identity `focusVisual` and
+ * style via the `focused` state passed to a `content` callback.
  *
  * Content source semantics:
  *   - `content` callback is re-evaluated on focus changes and `refresh()`.

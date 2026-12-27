@@ -128,7 +128,7 @@ test("dispose unregisters cleanly, notifies focus loss, and does not resurrect",
   await fakePi.emit("session_shutdown", {});
 });
 
-test("focusEmphasis supports inverse or none instead of default bold", async () => {
+test("focusEmphasis supports inverse; identity focusVisual opts out and overrides it", async () => {
   const inverseBus = new FakeEvents();
   const inversePi = createFakePi(inverseBus);
   const inverseEnv = setupExtensionHarness();
@@ -146,23 +146,24 @@ test("focusEmphasis supports inverse or none instead of default bold", async () 
   assert.ok(!inverseLine.includes("\x1b[1m"));
   await inversePi.emit("session_shutdown", {});
 
-  const noneBus = new FakeEvents();
-  const nonePi = createFakePi(noneBus);
-  const noneEnv = setupExtensionHarness();
-  createFooterWidget(nonePi.pi, {
+  const customBus = new FakeEvents();
+  const customPi = createFakePi(customBus);
+  const customEnv = setupExtensionHarness();
+  createFooterWidget(customPi.pi, {
     kind: "flow",
     focusable: true,
-    content: ["plain"],
-    focusEmphasis: "none",
+    content: (_ctx, state) => [state.focused ? "FOCUS" : "plain"],
+    focusEmphasis: "inverse",
+    focusVisual: (lines) => lines,
   });
-  await nonePi.emit("session_start", {}, noneEnv.ctx);
-  noneEnv.render(40);
-  noneEnv.send(KEYS.altDown);
-  const noneLine = noneEnv.render(40)[0]!;
-  assert.equal(noneLine.trimEnd(), "plain");
-  assert.ok(!noneLine.includes("\x1b[1m"));
-  assert.ok(!noneLine.includes("\x1b[7m"));
-  await nonePi.emit("session_shutdown", {});
+  await customPi.emit("session_start", {}, customEnv.ctx);
+  assert.equal(customEnv.render(40)[0]?.trimEnd(), "plain");
+  customEnv.send(KEYS.altDown);
+  const customLine = customEnv.render(40)[0]!;
+  assert.equal(customLine.trimEnd(), "FOCUS");
+  assert.ok(!customLine.includes("\x1b[1m"));
+  assert.ok(!customLine.includes("\x1b[7m"));
+  await customPi.emit("session_shutdown", {});
 });
 
 test("update overrides content source until refresh; focus changes re-evaluate content", async () => {

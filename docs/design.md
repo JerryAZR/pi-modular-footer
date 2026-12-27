@@ -28,7 +28,7 @@ The package is both a standalone extension and a library dependency:
 | `src/install.ts` | Bootstrap and single-owner claim handshake over the shared event bus. |
 | `src/host.ts` | Stateful owner: widget registry/cache, lifecycle, width notifications, render callback, and delegation to internal controllers. |
 | `src/default-controller.ts` | Internal runtime for host defaults: data-source gathering, usage totals cache, git status refresh, and default-widget lifecycle event wiring. Defaults remain ordinary registry entries, not a public extension seam. |
-| `src/focus-controller.ts` | Internal footer keyboard focus/input state: focused widget, widget-first input routing, fallback navigation/Escape, focus validity, and layout-box retention. |
+| `src/focus-controller.ts` | Internal footer keyboard focus/input state: focused widget, widget-first input routing, fallback navigation/Escape, Up-at-top composer return, focus validity, and layout-box retention. |
 | `src/layout.ts` | Pure layout: flow packing, dedicated bands, ANSI-aware measurement/truncation/padding, widget boxes. Uses TUI text utilities only (no TUI components or event bus). |
 | `src/focus.ts` | Pure directional navigation over `FooterWidgetBox[]`: row grouping, left/right within a row, up/down between adjacent rows. |
 | `src/composer.ts` | Focused-composer detection and entry-key heuristics using public editor state. |
@@ -53,7 +53,7 @@ The split keeps layout, focus geometry, and input routing testable without TUI o
 - **Providers own interaction state and appearance**, including selection highlights, focus styling, and toggles. The host does not impose focus chrome. When focus changes, the host emits `focus-changed` and the provider re-pushes content if its appearance depends on focus.
 - Consequence: the host remains generic — any extension can render arbitrary text UI — at the cost of not being able to restyle widget content itself.
 - **Focus styling must be width-stable** (zero-width ANSI style changes or fixed-width marker swaps; no visible-width or line-count changes on focus). Layout boxes are derived from content, so width-changing focus styling reflows rows and moves navigation targets mid-focus.
-- **Default focus visual in the client helper:** bold (SGR 1/22) on the focused widget's lines, with `focusEmphasis` allowing `"bold"` (default), `"inverse"`, or `"none"`. Bold is zero-width, preserves original colors, and is ANSI-reset aware (re-applied after embedded SGR resets); `emphasizeLine`/`emphasizeLines` expose the same formatting helper. Providers can override via `focusVisual` (for example `theme.inverse` or custom styling), or receive `{ focused }` in the `content` callback and render their own focus styling (passing an identity `focusVisual` to disable the default). The host itself draws no focus chrome.
+- **Default focus visual in the client helper:** bold (SGR 1/22) on the focused widget's lines, with `focusEmphasis` allowing `"bold"` (default) or `"inverse"`. Bold is zero-width, preserves original colors, and is ANSI-reset aware (re-applied after embedded SGR resets); `emphasizeLine`/`emphasizeLines` expose the same formatting helper. Providers can override via `focusVisual` (for example `theme.inverse` or custom styling; when present it ignores `focusEmphasis`), or receive `{ focused }` in the `content` callback and render their own focus styling (passing an identity `focusVisual` to opt out of the default). The host itself draws no focus chrome.
 
 ## Layout model
 
@@ -103,7 +103,7 @@ The split keeps layout, focus geometry, and input routing testable without TUI o
 - **Key routing:** the focused widget has first refusal. The host emits `input` with `{ id, data, token }`; the widget either handles the key or declines by emitting `unhandled-input` with the same `id` and `token`, synchronously within the `input` event. A missing, late, or mismatched reply is ignored and the key is treated as handled. Provider client helpers default to declining every key, so providers whitelist the keys they handle.
 - **Host fallback after decline:**
   - `Left`/`Right`: previous/next focusable widget in the same row (flow rows; dedicated bands are rows of one).
-  - `Up`/`Down`: nearest focusable widget in the adjacent row. Within a target row, choose the box with greatest horizontal overlap, then nearest center, then left-most (deterministic).
+  - `Up`/`Down`: nearest focusable widget in the adjacent row. Within a target row, choose the box with greatest horizontal overlap, then nearest center, then left-most (deterministic). Declined `Up` in the topmost focusable row has no row above and exits footer focus back to the composer (the key is consumed and not forwarded to the editor). Declined `Down` in the bottom row stays a consumed no-op.
   - `Escape`: exit footer focus.
   - `Tab` and any other declined key: consumed no-op (Tab is not a host traversal key).
 - When the focused widget unregisters, becomes non-focusable, or its content becomes empty, footer focus exits.

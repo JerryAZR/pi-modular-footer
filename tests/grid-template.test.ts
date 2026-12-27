@@ -510,10 +510,10 @@ test("vertical list template uses single-column tree layout and Up/Down navigati
   assert.ok(lines[2]?.includes("├─ ▶ typecheck"));
   assert.ok(!lines[1]?.includes("▶"));
 
-  // Up at the top declines and keeps selection; Left/Right decline to host.
-  env.send(KEYS.up);
-  env.send(KEYS.up);
+  env.send(KEYS.up); // handled internally: back to the first item
   assert.equal(list.getSelected(), "build");
+
+  // Left/Right decline to host and keep selection.
   env.send(KEYS.left);
   env.send(KEYS.right);
   assert.equal(list.getSelected(), "build");
@@ -521,9 +521,13 @@ test("vertical list template uses single-column tree layout and Up/Down navigati
   env.send(KEYS.space);
   assert.deepEqual(activated, ["build"]);
 
-  env.send(KEYS.escape);
+  // Up at the top declines to the host, which exits footer focus to composer.
+  assert.deepEqual(env.send(KEYS.up), { consume: true });
+  assert.equal(list.getSelected(), "build");
   lines = renderedLines(env.render(30));
   assert.ok(lines.every((line) => !line.includes("▶")));
+  assert.equal(env.send(KEYS.space), undefined);
+  assert.deepEqual(activated, ["build"]);
   await fakePi.emit("session_shutdown", {});
 });
 

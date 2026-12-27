@@ -141,10 +141,46 @@ test("directional navigation runs only after the focused widget declines", () =>
   assert.equal(env.focusedWidget(), "b");
   env.send(KEYS.left);
   assert.equal(env.focusedWidget(), "a");
-  env.send(KEYS.up); // no row above
-  assert.equal(env.focusedWidget(), "a");
+  env.send(KEYS.up); // no row above: exits footer focus back to the composer
+  assert.equal(env.focusedWidget(), undefined);
+  assert.deepEqual(trace.at(-1), { id: "a", focused: false });
   assert.equal(seen.length, 8);
   assert.ok(trace.every((event) => event.id !== "nonfocusable"));
+  // Footer no longer holds focus: ordinary keys pass through.
+  assert.equal(env.send("x"), undefined);
+  env.host.shutdown();
+});
+
+test("Up at the top returns focus to the composer only after the widget declines", () => {
+  const env = setupHarness();
+  const trace = focusTrace(env);
+  entryWidgets(env);
+  let handleUp = true;
+  env.events.on(MODULAR_FOOTER_INPUT, (data) => {
+    if (handleUp) return; // handled by the widget (for example inner navigation)
+    const payload = data as { id: string; data: string; token: number };
+    env.events.emit(MODULAR_FOOTER_UNHANDLED_INPUT, {
+      id: payload.id,
+      data: payload.data,
+      token: payload.token,
+    });
+  });
+
+  env.send(KEYS.altDown);
+  assert.equal(env.focusedWidget(), "print.a");
+  env.send(KEYS.up);
+  assert.equal(env.focusedWidget(), "print.a");
+  assert.deepEqual(trace, [{ id: "print.a", focused: true }]);
+
+  handleUp = false;
+  assert.deepEqual(env.send(KEYS.up), { consume: true });
+  assert.equal(env.focusedWidget(), undefined);
+  assert.deepEqual(trace, [
+    { id: "print.a", focused: true },
+    { id: "print.a", focused: false },
+  ]);
+  // Focus is back on the composer: ordinary keys pass through.
+  assert.equal(env.send("x"), undefined);
   env.host.shutdown();
 });
 
