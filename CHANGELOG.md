@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.0]
+
+- Declined `Up` in the topmost focusable footer row now exits footer focus back to the composer; the key is consumed and not forwarded to the editor. `Down` in the bottom row remains a consumed no-op.
+- Narrowed `createFooterWidget`'s `focusEmphasis` option to `"bold" | "inverse"` (default `"bold"`). Opting out of default focus theming now requires an explicit identity `focusVisual`; when `focusVisual` is provided, `focusEmphasis` is ignored.
+
 ## [0.2.0]
 
 - Added optional `maxRows` row-window scrolling to `createFooterGridWidget` and `createVerticalListWidget`: minimal-scroll window keeping selection visible across navigation, reflow, and `setItems`, with hidden-row counts (`↑ +N` / `↓ +M`) in the title or cap line and truthful `└─` guides.

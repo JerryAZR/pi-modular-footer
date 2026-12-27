@@ -103,15 +103,15 @@ npm run check   # typecheck + tests
 
 ## Publishing
 
-Pushing a `v*` tag publishes to npm automatically via `.github/workflows/publish.yml` using npm trusted publishing (OIDC, no npm token secret needed) with provenance. The tag must match `package.json` (`v0.2.0` for version `0.2.0`).
+Pushing a `v*` tag publishes to npm automatically via `.github/workflows/publish.yml` using npm trusted publishing (OIDC, no npm token secret needed) with provenance. The tag must match `package.json` (`v0.3.0` for version `0.3.0`).
 
 Before the first automated release, configure a Trusted Publisher for the package on npmjs.com (package Settings → Trusted Publishing): GitHub Actions, owner `JerryAZR`, repository `pi-modular-footer`, workflow filename `publish.yml`.
 
 ```bash
-npm version 0.2.0 --no-git-tag-version # update package.json + lockfile
+npm version 0.3.0 --no-git-tag-version # update package.json + lockfile
 # update CHANGELOG.md, commit, then:
-git tag v0.2.0
-git push origin main v0.2.0
+git tag v0.3.0
+git push origin main v0.3.0
 ```
 
 The workflow can also be run manually from the Actions tab.
