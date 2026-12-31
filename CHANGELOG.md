@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.0]
+
+- Widget layout order is now computed per band (flow rows, then dedicated bands) at render time: band-scoped built-in default slots lead in canonical order (matched by key), then keyed widgets sort by key, then unkeyed widgets sort by id (code-unit order). Order no longer depends on registration timing or extension load order, and unregistering/re-registering a widget keeps its position; providers should namespace keys (`<extension>.<widget>`).
+- Widget ids are strictly unique routing handles: duplicate ids are always rejected (never `override`-able), `override: true` applies only to `key` conflicts, and built-in default widgets use generated UUID ids instead of fixed `modular-footer.*` ids. A key override keeps its own id and renders in the slot its key claims within its `kind`'s band.
+- Refreshed registry/ordering docs, JSDoc, and coverage (band-scoped default slots, key takeover vs id rejection, duplicate-id rejection, key-claim default yield, locale-independent ordering).
+
 ## [0.3.0]
 
 - Declined `Up` in the topmost focusable footer row now exits footer focus back to the composer; the key is consumed and not forwarded to the editor. `Down` in the bottom row remains a consumed no-op.
