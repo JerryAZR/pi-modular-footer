@@ -5,14 +5,14 @@ export type FooterWidgetKind = "flow" | "dedicated";
 export type FooterWidgetContent = readonly string[];
 
 export type FooterRegisterWidgetEvent = {
-  /** Stable extension-scoped widget id. */
+  /** Opaque unique routing handle. Duplicate ids are always rejected; helper widgets and built-in defaults use UUIDs. */
   id: string;
   kind: FooterWidgetKind;
   /** Optional human-readable label used in host diagnostics alongside the id. */
   label?: string;
-  /** Optional semantic key for dedup/ownership of well-known widgets (e.g. "model", "cwd"). */
+  /** Optional semantic key for dedup/ownership of well-known widgets and the primary layout sort key; namespace provider keys ("<extension>.<widget>"). */
   key?: string;
-  /** Required to replace an existing widget with the same id or key. */
+  /** Required to replace an existing widget with the same key. Id collisions are always rejected. */
   override?: boolean;
   /** Initial rendered content. Providers can push updated content later. */
   content?: FooterWidgetContent;

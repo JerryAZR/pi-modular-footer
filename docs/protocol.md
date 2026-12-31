@@ -38,13 +38,14 @@ The host keeps its bus listeners registered across session transitions. All bus 
 }
 ```
 
-- `id` must match `/^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/`. Convention for manual registrations: extension-scoped, e.g. `subagents.list` (helper widgets use generated UUIDs). Not enforced beyond the pattern.
+- `id` must match `/^[a-zA-Z0-9][a-zA-Z0-9._:-]*$/`. Convention for manual registrations: extension-scoped, e.g. `subagents.list` (helper widgets and built-in defaults use generated UUIDs). Not enforced beyond the pattern.
 - `kind` selects the layout band (`flow` = packed rows from intrinsic content; `dedicated` = full-width band that receives `width-changed`).
 - `label` is optional; the host includes it in diagnostics alongside the id. It does not affect identity, dedupe, layout, or routing.
-- `key` is an optional semantic slot (e.g. `"model"`, `"cwd"`). Must be a non-empty string if present.
-- Collisions are checked on both `id` and `key`:
-  - Without `override: true`, a conflicting registration is rejected with a one-time warning naming the existing widget.
-  - With `override: true`, conflicting widgets are replaced; if the id differs (key override), the new widget takes the first conflicting slot position.
+- `key` is an optional semantic slot (e.g. `"model"`, `"cwd"`) and also the primary layout sort key. Must be a non-empty string if present. Namespace provider keys (e.g. `"<extension>.<widget>"`) so an extension's widgets group and order together.
+- `id` is an opaque unique routing handle: a duplicate id is always rejected; `override` never applies to ids.
+- A `key` conflict without `override: true` is rejected with a one-time warning naming the existing widget.
+- With `override: true`, key-conflicting widgets are replaced; the replacement keeps its own id and renders in the slot its key claims within its `kind`'s band (the key is the sort value; changing `kind` moves it to keyed ordering in the other band).
+- Layout order is per band (flow area, then dedicated bands) and computed at render time: built-in default slots declared for that band's kind lead in fixed order (matched by `key`), then keyed widgets sorted by `key`, then unkeyed widgets sorted by `id` (code-unit order).
 - `content` defaults to `[]`. It must be an array of strings; newlines inside a line are normalized to spaces. Invalid content rejects the registration (with a one-time warning per widget).
 - `focusable` defaults to `false`; only focusable widgets with rendered content participate in keyboard focus navigation.
 - Invalid payloads are ignored with a one-time warning.
@@ -167,7 +168,7 @@ widget.getContext();              // active session ctx, or undefined outside a 
 - Call `installModularFooter(pi)` or use `createFooterWidget` in the factory; register during `session_start` (manual path), unregister on `session_shutdown`.
 - `createFooterWidget` generates UUID ids; manual-protocol providers use extension-scoped ids. Declare `key`/`override: true` to replace a known keyed widget, including host defaults (`cwd`, `git`, `context`, `model`, `usage`, `statuses`).
 - Own your content styling (including focus/selection appearance) and your interaction state.
-- Do not rely on widget ordering or extension load order.
+- Namespace provider keys (`<extension>.<widget>`) to group and order an extension's widgets within a band; relative order between providers without coordinated keys is not a contract.
 - Flow widgets: push intrinsic content; let the host wrap/reposition. They never receive `width-changed`. Dedicated widgets: may format to the footer width from `width-changed`.
 - Whitelist handled keys in input handlers; when declining, synchronously emit `unhandled-input` with the matching `id`/`token`.
 - Keep pushed content bounded; oversized lines are truncated by the host.

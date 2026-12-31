@@ -14,10 +14,10 @@ import {
 } from "./events.ts";
 import { resolveFocusedComposer, type FocusedComposer } from "./composer.ts";
 import { DefaultWidgetController } from "./default-controller.ts";
-import type {
-  DefaultWidgetDefinition,
-  DefaultWidgetKey,
-  GitStatusReader,
+import {
+  DEFAULT_WIDGETS,
+  type DefaultWidgetDefinition,
+  type GitStatusReader,
 } from "./defaults.ts";
 import { FooterFocusController } from "./focus-controller.ts";
 import { DEFAULT_SEPARATOR, layoutFooter, type LayoutWidget } from "./layout.ts";
@@ -39,7 +39,6 @@ type WidgetRecord = {
   key?: string;
   content: string[];
   focusable: boolean;
-  builtin?: DefaultWidgetKey;
 };
 
 export type FooterHostOptions = {
@@ -65,6 +64,41 @@ function normalizeContent(value: unknown): string[] | undefined {
 
 function isRenderable(widget: WidgetRecord): boolean {
   return widget.content.length > 0 && widget.content.some((line) => visibleWidth(line) > 0);
+}
+
+function compareCodeUnits(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+/**
+ * Order one rendered band. Layout order is derived from widget identity at
+ * render time, not from registration or Map order: built-in default slots
+ * declared for this band's kind lead in DEFAULT_WIDGETS order (matched by key,
+ * the takeover identity), then keyed widgets sort by key, then unkeyed widgets
+ * by id. Code-unit comparison keeps ordering deterministic and
+ * locale-independent.
+ */
+function orderBand(widgets: WidgetRecord[], kind: FooterWidgetKind): WidgetRecord[] {
+  const remaining = [...widgets];
+  const ordered: WidgetRecord[] = [];
+  for (const definition of DEFAULT_WIDGETS) {
+    if (definition.kind !== kind) continue;
+    const index = remaining.findIndex((widget) => widget.key === definition.key);
+    if (index === -1) continue;
+    const [match] = remaining.splice(index, 1);
+    ordered.push(match!);
+  }
+  const keyed = remaining.filter(
+    (widget): widget is WidgetRecord & { key: string } => widget.key !== undefined,
+  );
+  const unkeyed = remaining.filter((widget) => widget.key === undefined);
+  keyed.sort((left, right) => compareCodeUnits(left.key, right.key));
+  unkeyed.sort((left, right) => compareCodeUnits(left.id, right.id));
+  return [...ordered, ...keyed, ...unkeyed];
+}
+
+function toLayoutWidget(widget: WidgetRecord): LayoutWidget {
+  return { id: widget.id, kind: widget.kind, content: widget.content };
 }
 
 function describeWidget(id: string, label?: string): string {
@@ -240,13 +274,12 @@ export class FooterHost {
   ): boolean {
     const existing = this.widgets.get(definition.id);
     if (existing) {
-      if (existing.builtin !== definition.key) return false;
       if (sameLines(existing.content, content)) return false;
       existing.content = content;
       return true;
     }
     const keyOccupied = [...this.widgets.values()].some(
-      (widget) => widget.id === definition.id || widget.key === definition.key,
+      (widget) => widget.key === definition.key,
     );
     if (keyOccupied) return false;
     this.widgets.set(definition.id, {
@@ -256,7 +289,6 @@ export class FooterHost {
       key: definition.key,
       content,
       focusable: false,
-      builtin: definition.key,
     });
     return true;
   }
@@ -341,45 +373,35 @@ export class FooterHost {
 
     const key = payload.key as string | undefined;
     const override = payload.override === true;
-    const conflicts = [...this.widgets.values()].filter(
-      (widget) => widget.id === payload.id || (key !== undefined && widget.key === key),
-    );
-    if (conflicts.length > 0 && !override) {
-      const existing = conflicts[0]!;
+    const existingId = this.widgets.get(payload.id);
+    if (existingId) {
+      this.warn(
+        `register:id:${payload.id}`,
+        `widget '${describeWidget(payload.id, label)}' has the same id as existing widget '${describeWidget(existingId.id, existingId.label)}'; widget ids are unique routing handles and cannot be overridden`,
+      );
+      return;
+    }
+    const conflict =
+      key === undefined
+        ? undefined
+        : [...this.widgets.values()].find((widget) => widget.key === key);
+    if (conflict && !override) {
       this.warn(
         `register:conflict:${payload.id}`,
-        `widget '${describeWidget(payload.id, label)}' conflicts with existing widget '${describeWidget(existing.id, existing.label)}'; pass override: true to replace`,
+        `widget '${describeWidget(payload.id, label)}' conflicts with existing widget '${describeWidget(conflict.id, conflict.label)}'; pass override: true to replace`,
       );
       return;
     }
 
     const focusedId = this.focus.focusedWidget;
-    const replacesFocused =
-      focusedId !== undefined && conflicts.some((widget) => widget.id === focusedId);
-    if (replacesFocused) this.focus.leaveFocus();
+    if (focusedId !== undefined && conflict?.id === focusedId) this.focus.leaveFocus();
 
     const record = this.createRecord(payload, content);
-    if (conflicts.length > 0) {
-      // Replace at the first conflicting slot so key overrides keep layout position.
-      const rebuilt = new Map<string, WidgetRecord>();
-      let inserted = false;
-      for (const [existingId, existing] of this.widgets) {
-        const isConflict =
-          existing.id === payload.id || (key !== undefined && existing.key === key);
-        if (isConflict) {
-          if (!inserted) {
-            rebuilt.set(record.id, record);
-            inserted = true;
-          }
-        } else {
-          rebuilt.set(existingId, existing);
-        }
-      }
-      this.widgets = rebuilt;
-      for (const conflict of conflicts) this.notifiedWidths.delete(conflict.id);
-    } else {
-      this.widgets.set(record.id, record);
+    if (conflict) {
+      this.widgets.delete(conflict.id);
+      this.notifiedWidths.delete(conflict.id);
     }
+    this.widgets.set(record.id, record);
     this.notifiedWidths.delete(record.id);
     this.focus.ensureValid();
     this.invalidate();
@@ -486,12 +508,17 @@ export class FooterHost {
       return [];
     }
     this.defaults?.sync(false);
-    const flow: LayoutWidget[] = [];
-    const dedicated: LayoutWidget[] = [];
+    const flowRecords: WidgetRecord[] = [];
+    const dedicatedRecords: WidgetRecord[] = [];
     for (const widget of this.widgets.values()) {
-      const target = widget.kind === "flow" ? flow : dedicated;
-      target.push({ id: widget.id, kind: widget.kind, content: widget.content });
+      (widget.kind === "flow" ? flowRecords : dedicatedRecords).push(widget);
     }
+    // Order each band independently: layout renders all flow rows before
+    // dedicated bands, so a single global order would not reflect placement.
+    const flow: LayoutWidget[] = orderBand(flowRecords, "flow").map(toLayoutWidget);
+    const dedicated: LayoutWidget[] = orderBand(dedicatedRecords, "dedicated").map(
+      toLayoutWidget,
+    );
     const separator = this.theme?.fg("dim", DEFAULT_SEPARATOR) ?? DEFAULT_SEPARATOR;
     const result = layoutFooter({ width: safeWidth, flow, dedicated, separator });
     this.focus.setBoxes(result.boxes);

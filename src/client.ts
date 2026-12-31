@@ -29,9 +29,9 @@ export type FooterWidgetOptions = {
   kind: FooterWidgetKind;
   /** Optional human-readable name used in diagnostics (ids are generated automatically). */
   label?: string;
-  /** Optional semantic key for replacing/claiming well-known widgets. */
+  /** Optional semantic key for replacing/claiming well-known widgets and layout ordering; namespace provider keys ("<extension>.<widget>"). */
   key?: string;
-  /** Required to override an existing widget with the same id or key. */
+  /** Required to override an existing widget with the same key. Id collisions are always rejected. */
   override?: boolean;
   focusable?: boolean;
   /**

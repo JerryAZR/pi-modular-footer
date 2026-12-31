@@ -3,7 +3,7 @@
 ## Implemented
 
 - Single owner of `ctx.ui.setFooter(...)` with install/bootstrapping (`installModularFooter`) and bus probe/ack claim handshake across distinct `pi.events` wrappers, multiple providers/module copies, and extension reloads; session lifecycle (`start` on `session_start`, cleanup on `session_shutdown`, listeners retained across sessions until retire).
-- Widget registry with validation, one-time diagnostics, keyed collisions, `key`/`override` replacement preserving slot position, update, unregister.
+- Widget registry with validation, one-time diagnostics, unique ids (duplicate ids rejected; built-in defaults use UUIDs like helper widgets), keyed collisions with `key`/`override` replacement, render-time per-band ordering (band-scoped built-in slots by key, then keyed by key, then unkeyed by id), update, unregister.
 - Layout: flow row packing with ` │ ` separators and whole-widget wrapping, dedicated full-width bands, ANSI-aware measurement, truncation, padding to width, and widget boxes in footer-local coordinates.
 - `width-changed` notifications for dedicated widgets only (footer width, batched after render, deduped per widget).
 - Keyboard interactivity: footer focus entry via Alt+Down and conservative plain Down (empty composer, no autocomplete) only when a focusable rendered widget exists; modal key consumption; widget-first `input` routing with synchronous `unhandled-input` fallback; directional navigation (Left/Right within row, Up/Down between adjacent rows; declined Up at the topmost row exits footer focus back to the composer); Escape exit after decline; focus exits when the focused widget disappears/becomes non-focusable/empty.
@@ -23,5 +23,5 @@
 ## Open policy decisions (not architectural)
 
 - Whether/when a provider/owner identity field is added to payloads for stricter isolation.
-- Whether any cross-provider ordering or priority mechanism is ever introduced (none is promised today).
+- Whether a priority or arbitrary-position ordering mechanism beyond key/id sorting is ever introduced (none is promised today).
 - How footer height is bounded when many widgets are registered (no height budget/overflow policy is defined yet).

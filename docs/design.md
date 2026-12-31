@@ -5,8 +5,8 @@ This document records the architecture and the decisions behind it. For the even
 ## Ownership model
 
 - Exactly one host owns `ctx.ui.setFooter(...)`. Every other extension is a **provider**: it registers widgets and pushes content over the shared `pi.events` bus.
-- The model is **cooperative**. Providers are trusted not to target each other's widgets. There is no capability enforcement or ownership token today. `createFooterWidget` generates UUID ids; manual-protocol registrations use extension-scoped ids by convention.
-- Collisions on widget `id` or semantic `key` are rejected unless the registration sets `override: true` (see [Widget keys, overrides, and built-ins](#widget-keys-overrides-and-built-ins)). There is no implicit "latest wins".
+- The model is **cooperative**. Providers are trusted not to target each other's widgets. There is no capability enforcement or ownership token today. `createFooterWidget` generates UUID ids, built-in defaults also use generated UUIDs, and manual-protocol registrations use extension-scoped ids by convention.
+- Widget `id` collisions are always rejected (ids are opaque unique routing handles); semantic `key` collisions are rejected unless the registration sets `override: true` (see [Widget keys, overrides, and built-ins](#widget-keys-overrides-and-built-ins)). There is no implicit "latest wins".
 - A sender/owner identity can be carried in payloads if cross-extension isolation is ever needed. That is a protocol extension, not a structural change to the model.
 - The bus is the only integration seam: providers never touch the host's layout, cache, or footer component directly, and the host never imports provider code.
 
@@ -64,17 +64,17 @@ The split keeps layout, focus geometry, and input routing testable without TUI o
 - A dim ` │ ` separator is inserted between widgets on the same flow row. The separator is supplied by the host and is already styled.
 - Widgets do not declare widths or heights; both are derived from pushed content. There is no reserved space, even for focusable widgets.
 - Layout produces `FooterWidgetBox` entries (`id`, `kind`, `x`, `y`, `width`, `height`) in **footer-local coordinates**. The host retains the latest boxes internally (via `FooterHost.getWidgetBoxes()`) and uses them for keyboard focus navigation (and, in a future slice, mouse hit-testing); box types are not part of the provider API.
-- **Ordering is not a contract.** Widgets are stored and rendered in registration order, but pi may load extensions in any order, providers may register at any time during startup, and no priority or load-order guarantee is provided. Providers must not depend on relative placement. Overriding an existing key keeps the replaced widget's slot position.
+- **Layout order is computed per band at render time.** Within each band (the flow area, then dedicated bands), built-in default slots declared for that band's kind lead in `DEFAULT_WIDGETS` order (`cwd`, `git`, `model`, `context`, `usage` in flow; `statuses` in dedicated), matched by `key`; then remaining widgets with a `key` sort by `key`; then unkeyed widgets sort by `id` (code-unit order, locale-independent). Order therefore does not depend on registration timing or extension load order, and unregistering/re-registering a widget keeps its position. Providers should namespace keys (`<extension>.<widget>`) to group and order their widgets; relative order between widgets without coordinated keys is not a contract. A key override keeps the replaced slot when its `kind` matches the definition; a kind change moves the widget into the other band's keyed ordering.
 - **Dedicated widgets are rows of one** for directional navigation.
 - Template windowing (`maxRows` on grid/vertical-list templates) is provider-local: the widget renders fewer lines and keeps its selection visible, so the host applies no clipping or height budget. A host-level footer height budget remains an open policy decision.
 
 ## Widget keys, overrides, and built-ins
 
 - Registration accepts an optional semantic `key` in addition to the widget `id` (e.g. `"model"`, `"cwd"`, `"git"`, `"context"`, `"usage"`, `"statuses"`).
-- A registration conflicts if an existing widget has the same `id` or the same `key`.
-  - Without `override: true`, the new registration is rejected with a one-time diagnostic naming the existing widget.
-  - With `override: true`, conflicting widgets are replaced. When the conflicting id differs, the replacement takes the first conflicting slot so layout position is preserved.
-- Default widgets are ordinary keyed registry entries registered by the host during host startup; there is no separate precedence system. An extension taking over a reserved key declares `override: true`; without it the registration is rejected as a conflict. Defaults yield to a widget whose key was already claimed before default registration.
+- A registration is rejected if its `id` is already registered. Ids are unique routing handles; `override` never applies to them.
+- A registration conflicts if an existing widget has the same `key`. Without `override: true`, it is rejected with a one-time diagnostic naming the existing widget.
+- With `override: true`, key-conflicting widgets are replaced; the replacement keeps its own id and renders in the slot its key claims within its `kind`'s band (the key is the sort value; changing `kind` moves it to keyed ordering in the other band).
+- Default widgets are ordinary keyed registry entries registered by the host during host startup; there is no separate precedence system. An extension taking over a reserved key declares `override: true` with its own id; without it the registration is rejected as a conflict. Defaults yield to a widget whose key was already claimed before default registration.
 - Implemented default keys (`src/defaults.ts`):
   - `cwd`: home-shortened cwd, `muted`.
   - `git`: `⎇` branch glyph prefix plus branch name and dirty (`*`), conflict (`!`), and ahead/behind (`↑n`/`↓n`) markers from `footerData.getGitBranch()` and asynchronous `git status --porcelain=v2 --branch`; clean `success`, dirty/detached `warning`, conflict `error`, unknown `muted`. Refreshed on branch changes and tool/turn/agent/bash events.
@@ -82,7 +82,7 @@ The split keeps layout, focus geometry, and input routing testable without TUI o
   - `context`: `context:` label, a 10-cell `━` progress line where the filled portion uses a contrast-boosted version of the threshold color (more saturated/brighter on dark themes, darker on light themes) plus bold and the unfilled remainder is `dim`, rounded percentage, and compact used/cap tokens (`250K/1M`) from `ctx.getContextUsage()` (falling back to `ctx.model.contextWindow`); green `success` below 50%, yellow `warning` from 50% through 75%, red `error` above 75%; unknown usage shows a dim unfilled line and `?/cap`; hidden without a context window. Refreshed on message/tool/turn/agent/compaction/tree events and every render sync.
   - `usage`: compact cumulative session totals from `ctx.sessionManager.getEntries()`: `↑input`, `↓output`, `RcacheRead`, and latest assistant prompt cache hit rate `CH99.5%`; sums usage entries, assistant/tool-result message usage, and compaction/branch-summary usage, omitting zero-valued display parts and hiding until any part is non-zero. The host caches totals by session manager + session ID + leaf ID so repeated renders do not rescan entries until the append-only session moves its leaf. `muted`.
   - `statuses`: dedicated full-width row after flow, populated from `footerData.getExtensionStatuses()` (written by `ctx.ui.setStatus()`); keys sorted alphabetically, status text sanitized like Pi (CR/LF/TAB collapse to spaces and repeated spaces collapse), ANSI styling preserved, non-empty entries joined with spaces, hidden when empty. Refreshed during every render sync because `setStatus()` triggers `requestRender()`, so no additional lifecycle event is needed.
-- Default widgets are registered in order `cwd`, `git`, `model`, `context`, `usage` (flow), then `statuses` (dedicated). Registry storage is insertion-ordered, so widgets from the same extension render in registration order; cross-extension order still depends on extension load order and is not a contract.
+- Default widgets lead their respective bands in order `cwd`, `git`, `model`, `context`, `usage` (flow), then `statuses` (dedicated), independent of when they were registered. Provider widgets follow within their band: keyed widgets sorted by `key`, then unkeyed widgets sorted by `id`; providers sharing a key namespace render grouped and ordered by key name.
 - No additional default widgets are currently planned. Defaults are internal host registrations, not a public plugin point; extension-specific state (subagents, tasks, diagnostics, etc.) belongs in widgets registered by the owning extension, or in `ctx.ui.setStatus()` text collected by the `statuses` row.
 
 ## Width notifications
@@ -114,7 +114,7 @@ The split keeps layout, focus geometry, and input routing testable without TUI o
 ## Non-goals and boundaries
 
 - No adversarial isolation between providers; cooperation is assumed (helper widgets use generated UUIDs, while manual-protocol ids are conventionally extension-scoped).
-- No ordering or priority guarantee; no guarantee that widget layout is stable across extension load order.
+- No priority or arbitrary-position API beyond key/id sorting; widgets without coordinated keys have no cross-extension order guarantee.
 - No declared widget dimensions or reserved space.
 - No host-enforced focus/selection chrome; providers render it.
 - Not a general TUI framework: providers render lines and own their interactions; the host only composes and routes.

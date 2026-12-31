@@ -168,6 +168,15 @@ test("invalid and duplicate registrations are handled with warnings", () => {
     content: ["second"],
     override: true,
   });
+  assert.equal(env.footer!.render(30)[0]?.trimEnd(), "first");
+  assert.match(env.notifications.at(-1)?.[0] ?? "", /cannot be overridden/);
+  env.events.emit(MODULAR_FOOTER_REGISTER_WIDGET, {
+    id: "model3",
+    kind: "flow",
+    key: "model",
+    content: ["second"],
+    override: true,
+  });
   assert.equal(env.footer!.render(30)[0]?.trimEnd(), "second");
 
   env.host.shutdown();

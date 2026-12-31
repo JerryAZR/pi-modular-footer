@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { colorToOkhsl, okhslColor, type Color } from "@earendil-works/pi-tui";
 import type { ExtensionContext, SessionEntry, Theme, ThemeColor } from "@earendil-works/pi-coding-agent";
@@ -23,24 +24,26 @@ export type DefaultWidgetDefinition = {
   render(sources: DefaultWidgetSources): string[];
 };
 
+// Built-in ids are opaque UUIDs like provider ids, so built-in slots are
+// identified solely by their semantic key and no id namespace needs reserving.
 export const DEFAULT_WIDGETS: readonly DefaultWidgetDefinition[] = [
   {
     key: "cwd",
-    id: "modular-footer.cwd",
+    id: randomUUID(),
     label: "cwd",
     kind: "flow",
     render: ({ theme, ctx }) => formatCwdWidget(theme, ctx.cwd),
   },
   {
     key: "git",
-    id: "modular-footer.git",
+    id: randomUUID(),
     label: "git state",
     kind: "flow",
     render: ({ theme, branch, gitStatus }) => formatGitWidget(theme, branch, gitStatus),
   },
   {
     key: "model",
-    id: "modular-footer.model",
+    id: randomUUID(),
     label: "model and thinking",
     kind: "flow",
     render: ({ theme, ctx }) =>
@@ -53,7 +56,7 @@ export const DEFAULT_WIDGETS: readonly DefaultWidgetDefinition[] = [
   },
   {
     key: "context",
-    id: "modular-footer.context",
+    id: randomUUID(),
     label: "context",
     kind: "flow",
     render: ({ theme, ctx }) =>
@@ -65,14 +68,14 @@ export const DEFAULT_WIDGETS: readonly DefaultWidgetDefinition[] = [
   },
   {
     key: "usage",
-    id: "modular-footer.usage",
+    id: randomUUID(),
     label: "session usage",
     kind: "flow",
     render: ({ theme, usageTotals }) => formatUsageWidget(theme, usageTotals),
   },
   {
     key: "statuses",
-    id: "modular-footer.statuses",
+    id: randomUUID(),
     label: "extension statuses",
     kind: "dedicated",
     render: ({ extensionStatuses }) => formatStatusesWidget(extensionStatuses),

@@ -123,7 +123,8 @@ test("directional navigation runs only after the focused widget declines", () =>
   env.register({ id: "b", kind: "flow", content: ["b"], focusable: true });
   env.register({ id: "c", kind: "flow", content: ["c"], focusable: true });
   env.register({ id: "d", kind: "dedicated", content: ["d"], focusable: true });
-  env.render(20); // row1: [a, nonfocusable, b, c]; row2: [d]
+  // Unkeyed widgets sort by id, so nonfocusable is last in flow row 1.
+  env.render(20); // row1: [a, b, c, nonfocusable]; row2: [d]
 
   env.send(KEYS.altDown);
   assert.equal(env.focusedWidget(), "a");
@@ -138,13 +139,15 @@ test("directional navigation runs only after the focused widget declines", () =>
   env.send(KEYS.down);
   assert.equal(env.focusedWidget(), "d");
   env.send(KEYS.up);
+  assert.equal(env.focusedWidget(), "c");
+  env.send(KEYS.left);
   assert.equal(env.focusedWidget(), "b");
   env.send(KEYS.left);
   assert.equal(env.focusedWidget(), "a");
   env.send(KEYS.up); // no row above: exits footer focus back to the composer
   assert.equal(env.focusedWidget(), undefined);
   assert.deepEqual(trace.at(-1), { id: "a", focused: false });
-  assert.equal(seen.length, 8);
+  assert.equal(seen.length, 9);
   assert.ok(trace.every((event) => event.id !== "nonfocusable"));
   // Footer no longer holds focus: ordinary keys pass through.
   assert.equal(env.send("x"), undefined);
@@ -325,15 +328,17 @@ test("focus moving to an overlay exits footer focus and lets keys through", () =
 test("overriding a focused widget exits focus cleanly", () => {
   const env = setupHarness();
   const trace = focusTrace(env);
-  entryWidgets(env);
+  env.register({ id: "print.a", kind: "flow", content: ["A"], focusable: true, key: "print" });
+  env.render(80);
   env.send(KEYS.altDown);
   assert.equal(env.focusedWidget(), "print.a");
 
   env.events.emit(MODULAR_FOOTER_REGISTER_WIDGET, {
-    id: "print.a",
+    id: "print.a2",
     kind: "flow",
     content: ["A2"],
     focusable: true,
+    key: "print",
     override: true,
   });
   assert.equal(env.focusedWidget(), undefined);
@@ -344,7 +349,7 @@ test("overriding a focused widget exits focus cleanly", () => {
 
   assert.equal(env.render(80)[0]?.includes("A2"), true);
   env.send(KEYS.altDown);
-  assert.equal(env.focusedWidget(), "print.a");
+  assert.equal(env.focusedWidget(), "print.a2");
   env.host.shutdown();
 });
 
@@ -382,18 +387,19 @@ test("external footer disposal exits focus and stops consuming input", () => {
   env.host.shutdown();
 });
 
-test("keyed collision requires override and override preserves slot position", () => {
+test("keyed collision requires override and override keeps the key slot", () => {
   const env = setupHarness();
   env.register({ id: "builtin.model", kind: "flow", content: ["builtin"], key: "model" });
+  env.register({ id: "aaa", kind: "flow", content: ["aaa"], key: "aaa" });
   env.register({ id: "other", kind: "flow", content: ["other"] });
-  env.render(80);
-  assert.equal(env.render(80)[0]?.trimEnd(), "builtin │ other");
+  // Key order alone would put aaa first; the built-in slot leads regardless.
+  assert.equal(env.render(80)[0]?.trimEnd(), "builtin │ aaa │ other");
 
   env.register({ id: "provider.model", kind: "flow", content: ["provider"], key: "model" });
-  assert.equal(env.render(80)[0]?.trimEnd(), "builtin │ other");
+  assert.equal(env.render(80)[0]?.trimEnd(), "builtin │ aaa │ other");
   assert.match(env.notifications[0]?.[0] ?? "", /conflicts with existing widget/);
 
   env.register({ id: "provider.model", kind: "flow", content: ["provider"], key: "model", override: true });
-  assert.equal(env.render(80)[0]?.trimEnd(), "provider │ other");
+  assert.equal(env.render(80)[0]?.trimEnd(), "provider │ aaa │ other");
   env.host.shutdown();
 });

@@ -14,7 +14,9 @@ import { FooterHost } from "../src/host.ts";
 import { installModularFooter } from "../src/install.ts";
 import {
   MODULAR_FOOTER_REGISTER_WIDGET,
+  MODULAR_FOOTER_UNREGISTER_WIDGET,
 } from "../src/events.ts";
+import type { FooterRegisterWidgetEvent } from "../src/types.ts";
 import {
   computeUsageTotals,
   formatCwdForFooter,
@@ -127,7 +129,9 @@ function expectBrightFill(line: string, text: string, token: "success" | "warnin
   return fill;
 }
 
-function setupDefaultHost() {
+function setupDefaultHost(
+  options: { preStartRegistrations?: Array<Partial<FooterRegisterWidgetEvent>> } = {},
+) {
   const events = new FakeEvents();
   const notifications: Array<[string, string]> = [];
   const theme = makeTheme();
@@ -218,6 +222,11 @@ function setupDefaultHost() {
     },
   });
   host.listen();
+  // Registrations emitted before host.start() model a provider's session_start
+  // handler running before the host's (extension load-order race).
+  for (const payload of options.preStartRegistrations ?? []) {
+    events.emit(MODULAR_FOOTER_REGISTER_WIDGET, payload);
+  }
   host.start(ctx);
 
   return {
@@ -456,6 +465,150 @@ test("provider overrides a default widget by key only with override: true", () =
   assert.ok(stripAnsi(env.render()[0]!).includes("custom model"));
   assert.ok(!stripAnsi(env.render()[0]!).includes("model-b"));
 
+  env.host.shutdown();
+});
+
+test("each band orders built-in slots first, then keyed by key, then unkeyed by id", () => {
+  const env = setupDefaultHost({
+    preStartRegistrations: [
+      { id: "z.flow", kind: "flow", content: ["z-flow"] },
+      { id: "kimi.monthly", kind: "flow", content: ["kimi-monthly"], key: "kimi.monthly" },
+      { id: "a.flow", kind: "flow", content: ["a-flow"] },
+      { id: "kimi.5h", kind: "flow", content: ["kimi-5h"], key: "kimi.5h" },
+      { id: "z.ded", kind: "dedicated", content: ["z-ded"], key: "zz.ded" },
+      { id: "a.ded", kind: "dedicated", content: ["a-ded"], key: "aa.ded" },
+      { id: "grid", kind: "dedicated", content: ["grid-row"] },
+    ],
+  });
+  env.ctx.ui.setStatus("alpha", "alpha: ok");
+  const lines = env.render(300).map((line) => stripAnsi(line).trimEnd());
+  assert.equal(lines.length, 5);
+
+  const flow = lines[0]!;
+  const positions = [
+    env.expectedCwd,
+    "model-a • high",
+    "context:",
+    "kimi-5h",
+    "kimi-monthly",
+    "a-flow",
+    "z-flow",
+  ].map((text) => flow.indexOf(text));
+  assert.ok(positions.every((index) => index >= 0), flow);
+  assert.deepEqual(positions, [...positions].sort((a, b) => a - b), flow);
+
+  assert.equal(lines[1], "alpha: ok");
+  assert.equal(lines[2], "a-ded");
+  assert.equal(lines[3], "z-ded");
+  assert.equal(lines[4], "grid-row");
+  env.host.shutdown();
+});
+
+test("widget order is stable across unregister and re-register", () => {
+  const env = setupDefaultHost();
+  env.register({ id: "z.flow", kind: "flow", content: ["ZZ"] });
+  env.register({ id: "a.flow", kind: "flow", content: ["AA"] });
+  const flowLine = () => stripAnsi(env.render(300)[0]!).trimEnd();
+  assert.ok(flowLine().endsWith(" AA │ ZZ"));
+
+  env.events.emit(MODULAR_FOOTER_UNREGISTER_WIDGET, { id: "a.flow" });
+  assert.ok(flowLine().endsWith(" ZZ"));
+  assert.ok(!flowLine().includes("AA"));
+
+  env.register({ id: "a.flow", kind: "flow", content: ["AA"] });
+  assert.ok(flowLine().endsWith(" AA │ ZZ"));
+  env.host.shutdown();
+});
+
+test("default slots are scoped to the band of their definition kind", () => {
+  const flowEnv = setupDefaultHost();
+  flowEnv.register({
+    id: "provider.statuses",
+    kind: "flow",
+    content: ["statuses-flow"],
+    key: "statuses",
+    override: true,
+  });
+  flowEnv.register({
+    id: "provider.early",
+    kind: "flow",
+    content: ["early-flow"],
+    key: "aaa.flow",
+  });
+  const flowLine = stripAnsi(flowEnv.render(300)[0]!).trimEnd();
+  assert.ok(flowLine.indexOf("early-flow") < flowLine.indexOf("statuses-flow"), flowLine);
+  flowEnv.host.shutdown();
+
+  const dedicatedEnv = setupDefaultHost();
+  dedicatedEnv.ctx.ui.setStatus("alpha", "alpha: ok");
+  dedicatedEnv.register({
+    id: "provider.model",
+    kind: "dedicated",
+    content: ["model-ded"],
+    key: "model",
+    override: true,
+  });
+  dedicatedEnv.register({
+    id: "provider.ded",
+    kind: "dedicated",
+    content: ["aaa-ded"],
+    key: "aaa.ded",
+  });
+  const lines = dedicatedEnv.render(300).map((line) => stripAnsi(line).trimEnd());
+  assert.equal(lines[1], "alpha: ok");
+  assert.equal(lines[2], "aaa-ded");
+  assert.equal(lines[3], "model-ded");
+  dedicatedEnv.host.shutdown();
+});
+
+test("built-in slot ownership follows key claims; duplicate ids are rejected", () => {
+  const env = setupDefaultHost();
+  env.register({ id: "modular-footer.model", kind: "flow", content: ["id-owned"], key: "x.other" });
+  env.register({
+    id: "provider.model",
+    kind: "flow",
+    content: ["key-owned"],
+    key: "model",
+    override: true,
+  });
+  const line = stripAnsi(env.render(300)[0]!).trimEnd();
+  assert.ok(line.includes("key-owned │ context:"), line);
+  assert.ok(line.endsWith(" │ id-owned"), line);
+
+  env.register({ id: "provider.other", kind: "flow", content: ["first"] });
+  env.register({ id: "provider.other", kind: "flow", content: ["second"], override: true });
+  const updated = stripAnsi(env.render(300)[0]!).trimEnd();
+  assert.ok(updated.includes("first"), updated);
+  assert.ok(!updated.includes("second"), updated);
+  const warnings = env.notifications.map(([message]) => message).join("\n");
+  assert.match(warnings, /cannot be overridden/);
+  env.host.shutdown();
+});
+
+test("default yields to a provider that claimed its key before default registration", () => {
+  const env = setupDefaultHost({
+    preStartRegistrations: [
+      { id: "provider.claimed", kind: "flow", content: ["claimed-model"], key: "model" },
+    ],
+  });
+  const line = stripAnsi(env.render(300)[0]!).trimEnd();
+  assert.ok(line.includes("claimed-model │ context:"), line);
+  assert.ok(!line.includes("model-a"), line);
+  env.host.shutdown();
+});
+
+test("keyed and unkeyed ordering uses locale-independent code-unit order", () => {
+  const env = setupDefaultHost();
+  env.register({ id: "a.flow", kind: "flow", content: ["lower-id"] });
+  env.register({ id: "B.flow", kind: "flow", content: ["upper-id"] });
+  env.register({ id: "provider.a", kind: "flow", content: ["lower-key"], key: "a.key" });
+  env.register({ id: "provider.B", kind: "flow", content: ["upper-key"], key: "B.key" });
+  const line = stripAnsi(env.render(300)[0]!).trimEnd();
+  const positions = ["upper-key", "lower-key", "upper-id", "lower-id"].map((text) =>
+    line.indexOf(text),
+  );
+  assert.ok(positions.every((index) => index >= 0), line);
+  assert.deepEqual(positions, [...positions].sort((a, b) => a - b), line);
   env.host.shutdown();
 });
 

@@ -94,14 +94,14 @@ Useful handle methods:
 
 ### `key` — optional semantic slot
 
-`key` names a well-known footer slot (for example `model`, `cwd`, `subagents`). Use it only when a widget genuinely claims that semantic slot.
+`key` names a semantic slot (for example `model`, `cwd`, `subagents.usage`). It also determines layout order within each band (flow area, then dedicated bands): built-in default slots declared for that band's kind (matched by `key`) lead in fixed order, then provider widgets with a `key` sort by `key` (code-unit order), then unkeyed widgets sort by `id`. Namespace provider keys (`<extension>.<widget>`) so an extension's widgets group together and order by name.
 
-- Collisions are checked on `id` (impossible with generated UUIDs) and `key`.
-- Without `override: true`, a conflicting registration is rejected with a diagnostic.
-- With `override: true`, the new widget replaces conflicting widgets and preserves the first conflicting slot's position.
-- Two providers claiming the same key with different ids and `override: true`: last registration wins. The losing provider keeps its own id and cannot update, unregister, or receive focus/input/width events for the winner's widget. If the loser was focused, footer focus exits before replacement.
+- `id` is an opaque unique routing handle: a duplicate id is always rejected — `override` never applies to ids. Helper widgets and built-in defaults use generated UUIDs.
+- `key` collisions conflict. Without `override: true`, a conflicting registration is rejected with a diagnostic.
+- With `override: true`, the new widget replaces key-conflicting widgets and renders in the slot its key claims within its `kind`'s band (the key is the sort value; changing `kind` moves it to keyed ordering in the other band); it keeps its own id.
+- Two providers claiming the same key with different ids and `override: true`: last registration wins. The loser's widget is removed; its id no longer routes, so it cannot update, unregister, or receive focus/input/width events for the winner's widget. If the loser was focused, footer focus exits before replacement.
 
-Widget ordering is **not** a contract: pi may load extensions in any order and providers must not rely on relative placement.
+Relative order between providers without coordinated keys is **not** a contract: pi may load extensions in any order. Order within a band is stable across unregister/re-register, however, because it is derived from `key`/`id` at render time rather than registration timing.
 
 ### Default keyed widgets
 
@@ -116,11 +116,11 @@ The host automatically registers these non-focusable default widgets (hidden whi
 | `usage` | Compact cumulative session totals from `ctx.sessionManager.getEntries()`: `↑input`, `↓output`, `RcacheRead`, and latest-assistant cache hit rate `CH99.5%` (also from tool/compaction/branch-summary/usage entries); parts are omitted when zero, tokens use the existing uppercase compact formatter (`638K`), and the widget is hidden until any part is non-zero | `muted` |
 | `statuses` | Dedicated full-width row after the flow area showing extension statuses set through `ctx.ui.setStatus(key, text)` / `footerData.getExtensionStatuses()`: sorted alphabetically by key, newlines/tabs collapsed and whitespace sanitized, ANSI styling preserved, non-empty texts joined with spaces; hidden when empty | Raw extension-provided styling is preserved; the host does not wrap status text in a theme color |
 
-Default flow widgets are registered in the deterministic order `cwd`, `git`, `model`, `context`, `usage` (rendered left-to-right in flow). The `statuses` default is a dedicated row, so it renders after all flow rows; it updates when `ctx.ui.setStatus()` triggers a render and can be overridden with `key: "statuses"` + `override: true`. Within one extension, provider widgets also render in their registration order, since the host uses insertion-ordered storage; ordering across differing extensions is still not a contract.
+Default flow widgets render in the deterministic order `cwd`, `git`, `model`, `context`, `usage` (left-to-right in flow), ahead of all provider flow widgets. The `statuses` default is a dedicated row, so it renders after all flow rows and first among dedicated rows; it updates when `ctx.ui.setStatus()` triggers a render and can be overridden with `key: "statuses"` + `override: true`. Provider widgets follow the defaults within their band: keyed widgets sorted by `key`, then unkeyed widgets sorted by `id`.
 
 Extensions do not need to use the widget API just to contribute status text: existing `ctx.ui.setStatus()` calls keep working and are collected into the `statuses` row. Several small examples live in `examples/status-agent.ts`, `examples/status-tools.ts`, and `examples/status-ticker.ts`; run them together with the standalone host via `pi -e ./index.ts -e examples/status-agent.ts -e examples/status-tools.ts -e examples/status-ticker.ts`.
 
-Default widgets are ordinary keyed registry entries: to replace one, register a widget with the same `key` and `override: true` (without `override`, the registration is rejected with a diagnostics warning). Overriding keeps the replaced widget's slot position. The host registers defaults during session startup before normal provider helper registrations; if a provider has already claimed a key earlier, the default yields to that widget instead of replacing it.
+Default widgets are ordinary keyed registry entries: to replace one, register a widget with the same `key` and `override: true` (without `override`, the registration is rejected with a diagnostics warning). Overriding keeps the replaced widget's slot position when `kind` matches because the key is the sort value; a `kind` change moves it into the other band's keyed ordering. The host registers defaults during session startup before normal provider helper registrations; if a provider has already claimed a key earlier, the default yields to that widget instead of replacing it.
 
 ## 4. Flow vs. dedicated widgets
 
